@@ -1,7 +1,7 @@
 const GAME_VERSION = "BETA.14";
 const SAVE_KEY = "petes_pretzels_save_v4";
 const HIGH_SCORES_KEY = "petes_pretzels_high_scores_v1";
-const MAX_OFFLINE_SECONDS = 24 * 60 * 60; // 24 hours max AFK
+const MAX_OFFLINE_SECONDS = 24 * 60 * 60;
 
 const CONTINENTS = [
   { id: "na", name: "North America", cashReq: 50000000, pretzelReq: 10000000, costScale: 1.0, baseReward: 4 },
@@ -14,73 +14,22 @@ const CONTINENTS = [
 ];
 
 const RECIPES = {
-  classic: {
-    id: "classic",
-    name: "Classic Salted",
-    priceMult: 1.0,
-    demandMult: 1.0
-  },
-  cinnamon: {
-    id: "cinnamon",
-    name: "Cinnamon Sugar",
-    priceMult: 1.6,
-    demandMult: 1.15
-  },
-  bavarian: {
-    id: "bavarian",
-    name: "Bavarian Lye-Dipped",
-    priceMult: 2.5,
-    demandMult: 1.25
-  },
-  jalapeno: {
-    id: "jalapeno",
-    name: "Jalapeño Cheddar",
-    priceMult: 4.0,
-    demandMult: 1.40
-  },
-  dulce: {
-    id: "dulce",
-    name: "Dulce de Leche Glaze",
-    priceMult: 6.5,
-    demandMult: 1.55
-  },
-  truffle: {
-    id: "truffle",
-    name: "Alpine Truffle & Gruyère",
-    priceMult: 10.0,
-    demandMult: 1.70
-  },
-  berbere: {
-    id: "berbere",
-    name: "Spiced Berbere Cheddar",
-    priceMult: 16.0,
-    demandMult: 1.85
-  },
-  matcha: {
-    id: "matcha",
-    name: "Matcha & Yuzu Honey",
-    priceMult: 25.0,
-    demandMult: 2.05
-  },
-  macadamia: {
-    id: "macadamia",
-    name: "Macadamia Salted Caramel",
-    priceMult: 40.0,
-    demandMult: 2.30
-  },
-  glacier: {
-    id: "glacier",
-    name: "Crystalline Glacier Salt",
-    priceMult: 65.0,
-    demandMult: 2.60
-  }
+  classic: { id: "classic", name: "Classic Salted", priceMult: 1.0, demandMult: 1.0 },
+  cinnamon: { id: "cinnamon", name: "Cinnamon Sugar", priceMult: 1.6, demandMult: 1.15 },
+  bavarian: { id: "bavarian", name: "Bavarian Lye-Dipped", priceMult: 2.5, demandMult: 1.25 },
+  jalapeno: { id: "jalapeno", name: "Jalapeño Cheddar", priceMult: 4.0, demandMult: 1.40 },
+  dulce: { id: "dulce", name: "Dulce de Leche Glaze", priceMult: 6.5, demandMult: 1.55 },
+  truffle: { id: "truffle", name: "Alpine Truffle & Gruyère", priceMult: 10.0, demandMult: 1.70 },
+  berbere: { id: "berbere", name: "Spiced Berbere Cheddar", priceMult: 16.0, demandMult: 1.85 },
+  matcha: { id: "matcha", name: "Matcha & Yuzu Honey", priceMult: 25.0, demandMult: 2.05 },
+  macadamia: { id: "macadamia", name: "Macadamia Salted Caramel", priceMult: 40.0, demandMult: 2.30 },
+  glacier: { id: "glacier", name: "Crystalline Glacier Salt", priceMult: 65.0, demandMult: 2.60 }
 };
 
 const DEFAULT_HIGH_SCORES = {
   totalPlaySecondsAllRuns: 0,
   bestRunSeconds: 0,
   fastestDominationSeconds: 0,
-  lowestWinSeconds: 0,
   bestRunPretzels: 0,
   lifetimePretzelsBanked: 0,
   lifetimeGoldenPretzels: 0,
@@ -94,25 +43,21 @@ const DEFAULT_STATE = {
   selectedAsciiIndex: 0,
   lastTick: Date.now(),
 
-  // Run & Best Records
   runStartTime: 0,
   elapsedRunSeconds: 0,
   continentElapsedSeconds: 0,
   totalPlaySecondsAllRuns: 0,
   bestRunSeconds: 0,
   fastestDominationSeconds: 0,
-  lowestWinSeconds: 0,
   bestRunPretzels: 0,
   completedFullRun: false,
   goldUiUnlocked: false,
   highestContinentReached: 0,
   endingSeenForRun: false,
 
-  // Audio & Jukebox preferences
   musicAutoShiftOnContinent: true,
   musicTrack: "painted_sky.mp3",
 
-  // Global Conquest Prestige
   continentIndex: 0,
   goldenPretzels: 0,
   lifetimeGoldenPretzels: 0,
@@ -138,7 +83,6 @@ const DEFAULT_STATE = {
   kneadClicks: 0,
   handMadeDoughTotal: 0,
 
-  // Vertical Supply Chain (Late-Game In-House Dough)
   unlockedSupplyChain: false,
   supplyChainEnabled: true,
   salt: 0,
@@ -198,17 +142,19 @@ const GameState = {
       const raw = localStorage.getItem(HIGH_SCORES_KEY);
       if (!raw) return { ...DEFAULT_HIGH_SCORES };
       const parsed = JSON.parse(raw);
+      const completed = Boolean(parsed.completedFullRun);
       return {
         totalPlaySecondsAllRuns: Math.max(0, Math.floor(Number(parsed.totalPlaySecondsAllRuns) || 0)),
-        bestRunSeconds: (parsed.completedFullRun && Number(parsed.bestRunSeconds) > 0)
+        bestRunSeconds: (completed && Number(parsed.bestRunSeconds) > 0)
           ? Math.floor(Number(parsed.bestRunSeconds))
           : 0,
-        fastestDominationSeconds: Math.max(0, Math.floor(Number(parsed.fastestDominationSeconds) || 0)),
-        lowestWinSeconds: Math.max(0, Math.floor(Number(parsed.lowestWinSeconds) || 0)),
+        fastestDominationSeconds: (completed && Number(parsed.fastestDominationSeconds) > 0)
+          ? Math.floor(Number(parsed.fastestDominationSeconds))
+          : 0,
         bestRunPretzels: Math.max(0, Math.floor(Number(parsed.bestRunPretzels) || 0)),
         lifetimePretzelsBanked: Math.max(0, Math.floor(Number(parsed.lifetimePretzelsBanked) || 0)),
         lifetimeGoldenPretzels: Math.max(0, Math.floor(Number(parsed.lifetimeGoldenPretzels) || 0)),
-        completedFullRun: Boolean(parsed.completedFullRun)
+        completedFullRun: completed
       };
     } catch (e) {
       return { ...DEFAULT_HIGH_SCORES };
@@ -221,7 +167,6 @@ const GameState = {
         totalPlaySecondsAllRuns: Math.max(0, Math.floor(Number(scores.totalPlaySecondsAllRuns) || 0)),
         bestRunSeconds: Math.max(0, Math.floor(Number(scores.bestRunSeconds) || 0)),
         fastestDominationSeconds: Math.max(0, Math.floor(Number(scores.fastestDominationSeconds) || 0)),
-        lowestWinSeconds: Math.max(0, Math.floor(Number(scores.lowestWinSeconds) || 0)),
         bestRunPretzels: Math.max(0, Math.floor(Number(scores.bestRunPretzels) || 0)),
         lifetimePretzelsBanked: Math.max(0, Math.floor(Number(scores.lifetimePretzelsBanked) || 0)),
         lifetimeGoldenPretzels: Math.max(0, Math.floor(Number(scores.lifetimeGoldenPretzels) || 0)),
@@ -242,13 +187,9 @@ const GameState = {
     const completedFlag = Boolean(memBest > 0 || hsBest > 0 || this.completedFullRun);
     const bestSecs = (memBest > 0 && hsBest > 0) ? Math.min(memBest, hsBest) : (memBest || hsBest);
 
-    const memDom = Math.max(0, Math.floor(Number(this.fastestDominationSeconds) || 0));
-    const hsDom = Math.max(0, Math.floor(Number(hs.fastestDominationSeconds) || 0));
+    const memDom = (this.completedFullRun && Number(this.fastestDominationSeconds) > 0) ? Math.floor(Number(this.fastestDominationSeconds)) : 0;
+    const hsDom = (hs.completedFullRun && Number(hs.fastestDominationSeconds) > 0) ? Math.floor(Number(hs.fastestDominationSeconds)) : 0;
     const fastestDom = (memDom > 0 && hsDom > 0) ? Math.min(memDom, hsDom) : (memDom || hsDom);
-
-    const memWin = Math.max(0, Math.floor(Number(this.lowestWinSeconds) || 0));
-    const hsWin = Math.max(0, Math.floor(Number(hs.lowestWinSeconds) || 0));
-    const lowestWin = (memWin > 0 && hsWin > 0) ? Math.min(memWin, hsWin) : (memWin || hsWin);
 
     const bestPretzels = Math.max(this.bestRunPretzels || 0, hs.bestRunPretzels || 0, runPretzels);
     const bankedLifetime = Math.max(this.lifetimePretzelsAllRuns || 0, hs.lifetimePretzelsBanked || 0);
@@ -262,7 +203,6 @@ const GameState = {
     this.completedFullRun = completedFlag;
     this.bestRunSeconds = bestSecs;
     this.fastestDominationSeconds = fastestDom;
-    this.lowestWinSeconds = lowestWin;
     this.bestRunPretzels = bestPretzels;
     this.lifetimePretzelsAllRuns = bankedLifetime;
     this.lifetimeGoldenPretzels = lifetimeGold;
@@ -271,7 +211,6 @@ const GameState = {
       totalPlaySecondsAllRuns: totalSecs,
       bestRunSeconds: bestSecs,
       fastestDominationSeconds: fastestDom,
-      lowestWinSeconds: lowestWin,
       bestRunPretzels: bestPretzels,
       lifetimePretzelsBanked: bankedLifetime,
       lifetimeGoldenPretzels: lifetimeGold,
@@ -301,9 +240,7 @@ const GameState = {
 
   getCurrentContinent() {
     const idx = Math.max(0, this.continentIndex || 0);
-    if (idx < CONTINENTS.length) {
-      return CONTINENTS[idx];
-    }
+    if (idx < CONTINENTS.length) return CONTINENTS[idx];
     const extraLoops = idx - CONTINENTS.length + 1;
     const base = CONTINENTS[CONTINENTS.length - 1];
     const loopMult = Math.pow(2.5, extraLoops);
@@ -375,51 +312,42 @@ const GameState = {
     }
   },
 
-  recordDominationTime(secs) {
-    const cleanSecs = Math.floor(Number(secs) || 0);
-    if (cleanSecs > 0 && ((this.fastestDominationSeconds || 0) === 0 || cleanSecs < this.fastestDominationSeconds)) {
-      this.fastestDominationSeconds = cleanSecs;
-      this.syncPersistentHighScores();
-    }
-  },
-
-  recordWinTime(secs) {
-    const cleanSecs = Math.floor(Number(secs) || 0);
-    if (cleanSecs > 0 && ((this.lowestWinSeconds || 0) === 0 || cleanSecs < this.lowestWinSeconds)) {
-      this.lowestWinSeconds = cleanSecs;
-      this.syncPersistentHighScores();
-    }
-  },
-
-  finalizeRunRecords(completedRunSecs = null) {
-    this.recordRunProgress(0);
-    const currentSecs = Math.floor(
-      Number.isFinite(completedRunSecs) && completedRunSecs > 0
-        ? completedRunSecs
-        : (this.elapsedRunSeconds || 0)
-    );
-    let isNewBestTime = false;
-    let isNewBestPretzels = false;
-
-    this.completedFullRun = true;
-    if (currentSecs > 0 && ((this.bestRunSeconds || 0) === 0 || currentSecs < this.bestRunSeconds)) {
-      this.bestRunSeconds = currentSecs;
-      isNewBestTime = true;
-    }
-    if (currentSecs > 0) {
-      this.recordWinTime(currentSecs);
-    }
-
-    const runPretzels = Math.floor(this.pretzels || 0);
-    if (runPretzels >= (this.bestRunPretzels || 0) && runPretzels > 0) {
-      this.bestRunPretzels = runPretzels;
-      isNewBestPretzels = true;
-    }
-
+recordDominationTime(secs) {
+  const cleanSecs = Math.floor(Number(secs) || 0);
+  if (cleanSecs > 0 && ((this.fastestDominationSeconds || 0) === 0 || cleanSecs < this.fastestDominationSeconds)) {
+    this.fastestDominationSeconds = cleanSecs;
     this.syncPersistentHighScores();
-    return { isNewBestTime, isNewBestPretzels, runSecs: currentSecs, runPretzels };
-  },
+  }
+},
 
+finalizeRunRecords(completedRunSecs = null) {
+  this.recordRunProgress(0);
+  const currentSecs = Math.floor(
+    Number.isFinite(completedRunSecs) && completedRunSecs > 0
+      ? completedRunSecs
+      : (this.elapsedRunSeconds || 0)
+  );
+  let isNewBestTime = false;
+  let isNewBestPretzels = false;
+
+  this.completedFullRun = true;
+  if (currentSecs > 0 && ((this.bestRunSeconds || 0) === 0 || currentSecs < this.bestRunSeconds)) {
+    this.bestRunSeconds = currentSecs;
+    isNewBestTime = true;
+  }
+  if (currentSecs > 0) {
+    this.recordDominationTime(currentSecs);
+  }
+
+  const runPretzels = Math.floor(this.pretzels || 0);
+  if (runPretzels >= (this.bestRunPretzels || 0) && runPretzels > 0) {
+    this.bestRunPretzels = runPretzels;
+    isNewBestPretzels = true;
+  }
+
+  this.syncPersistentHighScores();
+  return { isNewBestTime, isNewBestPretzels, runSecs: currentSecs, runPretzels };
+},
   expandToNextContinent() {
     const prevContinentIdx = this.continentIndex || 0;
     const conqueringFinalWorld = prevContinentIdx === CONTINENTS.length - 1;
@@ -442,23 +370,16 @@ const GameState = {
 
     const runSecs = Math.floor(this.elapsedRunSeconds || 0);
     const runPretzels = Math.floor(this.pretzels || 0);
-    let nextBestSecs = this.completedFullRun ? (this.bestRunSeconds || 0) : 0;
-    let nextFastestDom = this.fastestDominationSeconds || 0;
-    let nextLowestWin = this.lowestWinSeconds || 0;
     const nextCompletedFullRun = Boolean(this.completedFullRun || conqueringFinalWorld);
+    let nextBestSecs = nextCompletedFullRun ? (this.bestRunSeconds || 0) : 0;
+    let nextFastestDom = nextCompletedFullRun ? (this.fastestDominationSeconds || 0) : 0;
 
     if (conqueringFinalWorld && runSecs > 0) {
       if (nextBestSecs === 0 || runSecs < nextBestSecs) nextBestSecs = runSecs;
-      if (nextLowestWin === 0 || runSecs < nextLowestWin) nextLowestWin = runSecs;
-    }
-
-    if (nextHighestContinent >= 7 && runSecs > 0) {
       if (nextFastestDom === 0 || runSecs < nextFastestDom) nextFastestDom = runSecs;
     }
 
     const nextBestPretzels = Math.max(this.bestRunPretzels || 0, runPretzels);
-
-    // Capture full-run elapsed seconds before resetting on final world completion.
     const completedFullRunSecs = conqueringFinalWorld ? runSecs : null;
     const carriedRunSeconds = conqueringFinalWorld ? 0 : runSecs;
 
@@ -482,7 +403,6 @@ const GameState = {
     this.completedFullRun = nextCompletedFullRun;
     this.bestRunSeconds = nextBestSecs;
     this.fastestDominationSeconds = nextFastestDom;
-    this.lowestWinSeconds = nextLowestWin;
     this.bestRunPretzels = nextBestPretzels;
     this.runStartTime = Date.now() - (carriedRunSeconds * 1000);
     this.elapsedRunSeconds = carriedRunSeconds;
@@ -522,8 +442,7 @@ const GameState = {
     const preservedHighestContinent = Math.max(this.highestContinentReached || 0, this.continentIndex || 0);
     const nextCompletedFullRun = Boolean(this.completedFullRun);
     const nextBestSecs = nextCompletedFullRun ? (this.bestRunSeconds || 0) : 0;
-    const nextFastestDom = this.fastestDominationSeconds || 0;
-    const nextLowestWin = this.lowestWinSeconds || 0;
+    const nextFastestDom = nextCompletedFullRun ? (this.fastestDominationSeconds || 0) : 0;
     const nextBestPretzels = Math.max(this.bestRunPretzels || 0, Math.floor(this.pretzels || 0));
 
     Object.assign(this, JSON.parse(JSON.stringify(DEFAULT_STATE)));
@@ -546,7 +465,6 @@ const GameState = {
     this.completedFullRun = nextCompletedFullRun;
     this.bestRunSeconds = nextBestSecs;
     this.fastestDominationSeconds = nextFastestDom;
-    this.lowestWinSeconds = nextLowestWin;
     this.bestRunPretzels = nextBestPretzels;
     this.runStartTime = Date.now();
     this.elapsedRunSeconds = 0;
@@ -644,7 +562,6 @@ const GameState = {
     this.completedFullRun = Boolean(hs.completedFullRun);
     this.bestRunSeconds = hs.bestRunSeconds || 0;
     this.fastestDominationSeconds = hs.fastestDominationSeconds || 0;
-    this.lowestWinSeconds = hs.lowestWinSeconds || 0;
     this.bestRunPretzels = hs.bestRunPretzels;
     this.lifetimePretzelsAllRuns = hs.lifetimePretzelsBanked;
     this.lifetimeGoldenPretzels = hs.lifetimeGoldenPretzels;

@@ -4,9 +4,6 @@ const AUTH_STORAGE_KEY = "petes_pretzels_cloud_auth_v1";
 const LEGACY_SESSION_KEY = "petes_pretzels_supabase_session_v1";
 const CLOUD_PUSH_MIN_INTERVAL_MS = 20000;
 
-// BETA.14: the Supabase SDK is now the ONLY thing that owns the login session.
-// (An earlier version also refreshed the same refresh-token by hand, and the two paths
-// fought each other, which signed people out at random.)
 const CloudSave = {
   client: null,
   user: null,
@@ -60,8 +57,6 @@ const CloudSave = {
       }
     });
 
-    // Keep user/session in sync with the SDK. Do NOT call other supabase
-    // methods in here, only set plain state.
     this.client.auth.onAuthStateChange((event, session) => {
       this.session = session || null;
       this.user = session && session.user ? session.user : null;
@@ -99,7 +94,6 @@ const CloudSave = {
     return this.user;
   },
 
-  // Kept so older callers keep working.
   async refreshActiveSession() {
     if (!this.ensureReady()) return null;
     try {
@@ -167,7 +161,6 @@ const CloudSave = {
     }
   },
 
-  // Throttled save: at most one upload every ~20s (latest snapshot wins).
   queuePush(snapshotObj) {
     if (!this.user || !snapshotObj) return;
     this._pendingSnapshot = snapshotObj;
@@ -196,7 +189,6 @@ const CloudSave = {
       .upsert(rowPayload, { onConflict: "user_id" });
   },
 
-  // Immediate save (prestige, sign-in, "Sync Now", etc).
   async pushToCloud(snapshotObj) {
     if (!this.ensureReady() || !this.user || !snapshotObj) return;
     if (this.syncInFlight) {
@@ -204,7 +196,7 @@ const CloudSave = {
       return;
     }
     this.syncInFlight = true;
-    this._lastPushAt = Date.now(); // start the 20s window now, so bursts collapse into one trailing save
+    this._lastPushAt = Date.now();
     this.setStatus("Cloud: Saving...", "syncing");
 
     try {
@@ -217,7 +209,6 @@ const CloudSave = {
 
       let { error } = await this._upsertSave(rowPayload);
 
-      // Expired token? Refresh once and retry. Never sign the player out here.
       if (error && (error.status === 401 || /jwt/i.test(error.message || ""))) {
         const { data: refreshed } = await this.client.auth.refreshSession();
         if (refreshed && refreshed.session) {
@@ -240,7 +231,6 @@ const CloudSave = {
     }
   },
 
-  // Last-chance save when the tab is hidden/closed (fetch keepalive survives unload).
   flushOnExit(snapshotObj) {
     try {
       if (!this.user || !this.session || !this.session.access_token || !snapshotObj) return;

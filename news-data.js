@@ -1,11 +1,8 @@
 // news-data.js
 // Headline content for the news popup. Loaded BEFORE news.js.
-// Paste Gemma's output into the arrays below (keep one string per line).
-
-// Random flavor headlines. Placeholder samples: replace with Gemma's list.
 // Optional: use { text: "...", minContinent: 2 } to gate a headline to later areas.
+
 const NEWS_RANDOM = [
-  // General bakery nonsense
   "Pete declares dough 'emotionally ready' for the oven.",
   "Local baker claims yeast is just 'enthusiastic air.'",
   "Scientists find saltiness levels exceed historical norms.",
@@ -36,7 +33,6 @@ const NEWS_RANDOM = [
   "Pete's secret ingredient revealed to be 'Optimism.'",
   "Bakery staff trained in 'Advanced Kneading Techniques.'",
   "Local man claims he can hear the dough whispering.",
-  // Money, production and logistics
   "Pete declares warehouse capacity 'excessively spacious.'",
   "Factory automation replaces manual kneading with 'Mechanical Hugs.'",
   "Trucking fleet expands to include specialized pretzel-cradles.",
@@ -65,62 +61,50 @@ const NEWS_RANDOM = [
   "Supply chain becomes a 'Symphony of Baked Goods.'",
   "Warehouse expansion provides room for 'Endless Dough.'",
   "Factory floor becomes the 'Heartbeat of the Empire.'",
-  // North America (minContinent 0)
   { text: "Pretzel delivery drones mistaken for migratory birds.", minContinent: 0 },
   { text: "Pretzel shortage causes minor panic in local taco stand.", minContinent: 0 },
   { text: "North American pretzel belt now officially 'Infinite'.", minContinent: 0 },
   { text: "Pretzel truck takes scenic route to reach every cul-de-sac.", minContinent: 0 },
   { text: "Baker Pete spotted attempting to knead an entire mountain.", minContinent: 0 },
   { text: "Regional pretzel density reaches 'Heavy' status.", minContinent: 0 },
-  // South America (minContinent 1)
   { text: "Pretzel logistics hub takes over local carnival.", minContinent: 1 },
   { text: "Local baker claims pretzel 'energy' is powering the dance.", minContinent: 1 },
   { text: "Pretzel delivery fleet navigates Amazonian jungle for snacks.", minContinent: 1 },
   { text: "Pretzel dough found to be highly aerodynamic in tropical winds.", minContinent: 1 },
   { text: "Pretzel-themed festival declared a cultural triumph.", minContinent: 1 },
   { text: "New pretzel variety launched to match local vibrant colors.", minContinent: 1 },
-  // Europe (minContinent 2)
   { text: "Pretzel authenticity debated in village square for three days.", minContinent: 2 },
   { text: "Artisanal pretzel bakery takes over historic castle ruin.", minContinent: 2 },
   { text: "Pretzel shortage declared a 'Minor Tragedy' by local council.", minContinent: 2 },
   { text: "Pretzel-shaped monuments erected in honor of Pete's vision.", minContinent: 2 },
   { text: "Pretzel logistics network mirrors ancient trade routes.", minContinent: 2 },
   { text: "Pretzel dough's rise noted by local architects for inspiration.", minContinent: 2 },
-  // Africa (minContinent 3)
   { text: "Pretzel distribution reaches remote savannah outposts.", minContinent: 3 },
   { text: "Pretzel-inspired oven designs take hold in regional hubs.", minContinent: 3 },
   { text: "Pretzel logistics team masters desert terrain for snack delivery.", minContinent: 3 },
   { text: "Pretzel dough considered a 'High-Carb Treasure'.", minContinent: 3 },
   { text: "Pretzel production centers celebrate local festival with salt.", minContinent: 3 },
   { text: "Pretzel supply chain pioneers new delivery method for plains.", minContinent: 3 },
-  // Asia (minContinent 4)
   { text: "Pretzel delivery drones navigate neon-lit skyscrapers.", minContinent: 4 },
   { text: "Pretzel bakery competition reaches fever pitch in metro hubs.", minContinent: 4 },
   { text: "Pretzel dough rise compared to morning commute traffic.", minContinent: 4 },
   { text: "Pretzel distribution team navigates massive urban networks.", minContinent: 4 },
   { text: "Pretzel-inspired designs trend across social networks.", minContinent: 4 },
   { text: "Pete's pretzel empire expands into high-tech city centers.", minContinent: 4 },
-  // Oceania (minContinent 5)
   { text: "Pretzel shipment arrives on surfboard for coastal deliveries.", minContinent: 5 },
   { text: "Pretzel dough endurance tested in extreme heat waves.", minContinent: 5 },
   { text: "Pretzel logistics hub establishes 'Island Hopping' route.", minContinent: 5 },
   { text: "Pretzel-themed beach party becomes local staple.", minContinent: 5 },
   { text: "Pretzel transport drones avoid local coastal waters.", minContinent: 5 },
   { text: "Pretzel bakery expansion sights tropical paradise.", minContinent: 5 },
-  // Antarctica (minContinent 6)
   { text: "Pretzel shipment arrives via icebreaker for frozen snacks.", minContinent: 6 },
   { text: "Pretzel production reaches sub-zero efficiency records.", minContinent: 6 },
   { text: "Pretzel-shaped research base declared a 'Comfort Hub'.", minContinent: 6 },
   { text: "Pretzel dough resists freezing in extreme conditions.", minContinent: 6 },
   { text: "Pretzel logistics team pioneers arctic delivery methods.", minContinent: 6 },
-  { text: "Pretzel-based survival kit distributed to research team.", minContinent: 6 },
+  { text: "Pretzel-based survival kit distributed to research team.", minContinent: 6 }
 ];
 
-// Milestone headlines. Each fires ONCE (tracked in GameState.newsSeen).
-//   type "funds":     fires when GameState.funds >= at
-//   type "pretzels":  fires when lifetime pretzels baked >= at
-//   type "continent": fires on arriving at continent index `at`
-// `id` must be unique and stable (it is the save key).
 const NEWS_MILESTONES = [
   { id: "funds_1k",   type: "funds", at: 1000,        text: "Pete's Pretzels posts first four-figure profit. Pete celebrates with a pretzel." },
   { id: "funds_10k",  type: "funds", at: 10000,       text: "Local bakery now rich enough to afford a second oven mitt." },
@@ -149,8 +133,6 @@ const NEWS_MILESTONES = [
   { id: "cont_6", type: "continent", at: 6, text: "Antarctica now has pretzels. Penguins call it 'a salty miracle'." }
 ];
 
-// Achievement headline overrides, keyed by achievement ID.
-// If an ID is missing here, the achievement's own title is used as the headline.
 const NEWS_ACHIEVEMENTS = {
   first_pretzel:        "Pete bakes his first pretzel. Critics: 'It's a start.'",
   scrape_the_barrel:    "Pete scrapes the bottom of the barrel. Barrel files complaint.",
@@ -182,11 +164,10 @@ const NEWS_ACHIEVEMENTS = {
   ten_billion_pretzels: "Galactic dough singularity. Astronomers file a very confused report."
 };
 
-// Tuning (ms). Used by news.js.
 const NEWS_CONFIG = {
-  randomMinMs: 150000,    // random headline no sooner than 2.5 min after the last popup
-  randomMaxMs: 300000,    // ...and no later than 5 min
-  cooldownMs: 45000,      // random headlines wait this long after any popup
-  displayMs: 6500,        // how long a headline stays up
-  maxQueue: 4             // drop extra random headlines if the queue is this deep
+  randomMinMs: 150000,
+  randomMaxMs: 300000,
+  cooldownMs: 45000,
+  displayMs: 6500,
+  maxQueue: 4
 };

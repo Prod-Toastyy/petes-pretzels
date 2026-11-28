@@ -218,15 +218,25 @@ const GLOBE_MAP = [
 ];
 
 let globeSpinOffset = 0;
-// Modes: "pretzels" | "time" | "domination" | "gold"
 let activeLeaderboardMode = "pretzels";
 let liveLeaderboardRows = [];
 let leaderboardFetching = false;
 let leaderboardPushing = false;
 let lastLeaderboardPushAt = 0;
 let lastLeaderboardPushSig = "";
-let lastLeaderboardSyncByMode = { pretzels: 0, time: 0, domination: 0, gold: 0 };
+let lastLeaderboardSyncByMode = { pretzels: 0, domination: 0, gold: 0 };
 let cachedAnonLeaderboardClient = null;
+
+function safeFormatSecs(secs) {
+  const s = Math.max(0, Math.floor(Number(secs) || 0));
+  if (typeof formatDuration === "function") return formatDuration(s);
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${rem}s`;
+  return `${rem}s`;
+}
 
 function getLeaderboardClient() {
   if (typeof CloudSave !== "undefined" && CloudSave.client) return CloudSave.client;
@@ -263,15 +273,11 @@ function getCurrentShopSnapshot() {
     ? Math.floor(GameState.bestRunSeconds)
     : null;
 
-  const lowestWinSeconds = (GameState.lowestWinSeconds || 0) > 0
-    ? Math.floor(GameState.lowestWinSeconds)
-    : null;
-
   const lifetimeGold = typeof GameState.getLifetimeGoldenPretzels === "function"
     ? GameState.getLifetimeGoldenPretzels()
     : Math.max(0, Math.floor(GameState.goldenPretzels || 0));
 
-  const fastestDomSeconds = (Math.max(GameState.continentIndex || 0, GameState.highestContinentReached || 0) >= 7 && (GameState.fastestDominationSeconds || 0) > 0)
+  const fastestDomSeconds = (hasCompletedFullRun && (GameState.fastestDominationSeconds || 0) > 0)
     ? Math.floor(GameState.fastestDominationSeconds)
     : null;
 
@@ -281,7 +287,6 @@ function getCurrentShopSnapshot() {
     pretzelsAllRuns,
     completedFullRun: hasCompletedFullRun,
     bestWinSeconds,
-    lowestWinSeconds,
     lifetimeGold,
     fastestDomSeconds
   };
@@ -326,7 +331,7 @@ async function syncAndFetchLeaderboard(force = false) {
   const shop = getCurrentShopSnapshot();
 
   if (signedIn && shop && !leaderboardPushing) {
-    const sig = `${shop.shopName}|${shop.pretzelsAllRuns}|${shop.completedFullRun}|${shop.bestWinSeconds}|${shop.lowestWinSeconds}|${shop.lifetimeGold}|${shop.fastestDomSeconds}`;
+    const sig = `${shop.shopName}|${shop.pretzelsAllRuns}|${shop.completedFullRun}|${shop.bestWinSeconds}|${shop.lifetimeGold}|${shop.fastestDomSeconds}`;
     const pushDue = force || (now - lastLeaderboardPushAt >= LEADERBOARD_PUSH_INTERVAL_MS && sig !== lastLeaderboardPushSig);
     if (pushDue) {
       leaderboardPushing = true;
@@ -354,22 +359,12 @@ async function syncAndFetchLeaderboard(force = false) {
   try {
     const client = getLeaderboardClient();
     if (client) {
-      let query = client
+      const { data, error } = await client
         .from("shop_leaderboard")
         .select("user_id, shop_key, shop_name, pretzels_all_runs, best_win_seconds, completed_full_run")
+        .order("pretzels_all_runs", { ascending: false })
         .limit(LEADERBOARD_MAX_ROWS);
 
-      if (activeLeaderboardMode === "time") {
-        query = query
-          .eq("completed_full_run", true)
-          .not("best_win_seconds", "is", null)
-          .gt("best_win_seconds", 0)
-          .order("best_win_seconds", { ascending: true });
-      } else {
-        query = query.order("pretzels_all_runs", { ascending: false });
-      }
-
-      const { data, error } = await query;
       if (error) {
         console.error("Leaderboard fetch error:", error);
       } else if (Array.isArray(data)) {
@@ -377,14 +372,14 @@ async function syncAndFetchLeaderboard(force = false) {
         const currentUserId = (typeof CloudSave !== "undefined" && CloudSave.user) ? CloudSave.user.id : null;
         liveLeaderboardRows = data.map(row => {
           const isCurrentUser = Boolean(currentUserId && row.user_id === currentUserId);
+          const completed = Boolean(row.completed_full_run);
           return {
             userId: row.user_id || "",
             shopKey: row.shop_key || "",
             shopName: row.shop_name || "Unnamed Pretzel Shop",
             pretzelsAllRuns: Number(row.pretzels_all_runs) || 0,
-            completedFullRun: Boolean(row.completed_full_run),
-            bestWinSeconds: (row.completed_full_run && row.best_win_seconds) ? Number(row.best_win_seconds) : null,
-            lowestWinSeconds: isCurrentUser && shop ? shop.lowestWinSeconds : null,
+            completedFullRun: completed,
+            bestWinSeconds: (completed && row.best_win_seconds) ? Number(row.best_win_seconds) : null,
             lifetimeGold: isCurrentUser && shop ? shop.lifetimeGold : 0,
             fastestDomSeconds: isCurrentUser && shop ? shop.fastestDomSeconds : null,
             isUser: isCurrentUser
@@ -418,24 +413,19 @@ function renderLeaderboard() {
   const listEl = document.getElementById("leaderboard-list");
   if (!listEl || typeof GameState === "undefined") return;
 
-  const fmtSecs = typeof formatDuration === "function" ? formatDuration : (s) => `${s}s`;
   const isSignedIn = typeof CloudSave !== "undefined" && Boolean(CloudSave.user);
   const currentUserId = isSignedIn ? CloudSave.user.id : null;
   const currentShop = getCurrentShopSnapshot();
 
-  const statFor = (e) => {
-    if (activeLeaderboardMode === "time") {
-      const winSecs = e.lowestWinSeconds || e.bestWinSeconds;
-      return winSecs ? fmtSecs(winSecs) : "—";
-    }
-    if (activeLeaderboardMode === "domination") {
-      return e.fastestDomSeconds ? fmtSecs(e.fastestDomSeconds) : "—";
-    }
-    if (activeLeaderboardMode === "gold") {
-      return `${Math.floor(e.lifetimeGold || 0).toLocaleString()} [🥨★]`;
-    }
-    return `${Math.floor(e.pretzelsAllRuns || 0).toLocaleString()} pretzels`;
-  };
+ const statFor = (e) => {
+  if (activeLeaderboardMode === "domination") {
+    return (e.completedFullRun && e.fastestDomSeconds) ? safeFormatSecs(e.fastestDomSeconds) : "—";
+  }
+  if (activeLeaderboardMode === "gold") {
+    return `${Math.floor(e.lifetimeGold || 0).toLocaleString()} [🥨★]`;
+  }
+  return `${Math.floor(e.pretzelsAllRuns || 0).toLocaleString()} pretzels`;
+};
 
   const byAccount = new Map();
   for (const row of liveLeaderboardRows) {
@@ -447,7 +437,6 @@ function renderLeaderboard() {
         pretzelsAllRuns: currentShop.pretzelsAllRuns,
         completedFullRun: currentShop.completedFullRun,
         bestWinSeconds: currentShop.bestWinSeconds,
-        lowestWinSeconds: currentShop.lowestWinSeconds,
         lifetimeGold: currentShop.lifetimeGold,
         fastestDomSeconds: currentShop.fastestDomSeconds,
         isUser: true
@@ -462,18 +451,15 @@ function renderLeaderboard() {
     byAccount.set(currentUserId, { ...currentShop, userId: currentUserId, isUser: true });
   }
 
-  let entries = Array.from(byAccount.values());
-  if (activeLeaderboardMode === "time") {
-    entries = entries.filter(e => (e.lowestWinSeconds || e.bestWinSeconds) > 0);
-    entries.sort((a, b) => (a.lowestWinSeconds || a.bestWinSeconds) - (b.lowestWinSeconds || b.bestWinSeconds));
-  } else if (activeLeaderboardMode === "domination") {
-    entries = entries.filter(e => Number(e.fastestDomSeconds) > 0);
-    entries.sort((a, b) => a.fastestDomSeconds - b.fastestDomSeconds);
-  } else if (activeLeaderboardMode === "gold") {
-    entries.sort((a, b) => (b.lifetimeGold || 0) - (a.lifetimeGold || 0));
-  } else {
-    entries.sort((a, b) => b.pretzelsAllRuns - a.pretzelsAllRuns);
-  }
+let entries = Array.from(byAccount.values());
+if (activeLeaderboardMode === "domination") {
+  entries = entries.filter(e => e.completedFullRun && Number(e.fastestDomSeconds) > 0);
+  entries.sort((a, b) => a.fastestDominationSeconds - b.fastestDominationSeconds);
+} else if (activeLeaderboardMode === "gold") {
+  entries.sort((a, b) => (b.lifetimeGold || 0) - (a.lifetimeGold || 0));
+} else {
+  entries.sort((a, b) => b.pretzelsAllRuns - a.pretzelsAllRuns);
+}
 
   const topTen = entries.slice(0, LEADERBOARD_MAX_ROWS);
   const frag = document.createDocumentFragment();
@@ -483,10 +469,8 @@ function renderLeaderboard() {
     emptyRow.className = "leaderboard-row";
     const msg = document.createElement("span");
     msg.textContent = activeLeaderboardMode === "domination"
-      ? "No 7-continent domination times recorded yet."
-      : activeLeaderboardMode === "time"
-        ? "No win times recorded yet."
-        : "No scores posted yet.";
+      ? "No fastest world domination times recorded yet."
+      : "No scores posted yet.";
     const dash = document.createElement("strong");
     dash.textContent = "—";
     emptyRow.append(msg, dash);
@@ -752,6 +736,8 @@ const AchievementManager = {
       const goldBonusEl = document.getElementById("modal-gold-bonus");
       const reqEl = document.getElementById("modal-conquest-reqs");
       const btnExpand = document.getElementById("btn-expand-continent");
+      const btnNextName = document.getElementById("btn-next-continent-name");
+      const btnPendingGold = document.getElementById("btn-pending-gold");
 
       if (stepEl) stepEl.textContent = (GameState.continentIndex || 0) < 7 ? `${stepNum}/7` : `LOOP ${(GameState.continentIndex || 0) - 5}`;
       if (nameEl) nameEl.textContent = `[🌎] ${cont.name}`;
@@ -760,9 +746,13 @@ const AchievementManager = {
       if (reqEl) {
         reqEl.innerHTML = `Requirements to expand to <strong>${nextName}</strong>: 100% Dominance, <strong>$${cont.cashReq.toLocaleString()}</strong> Cash &amp; <strong>${cont.pretzelReq.toLocaleString()}</strong> Pretzels.`;
       }
+      if (btnNextName) btnNextName.textContent = nextName;
+      if (btnPendingGold) btnPendingGold.textContent = String(pendingGold);
       if (btnExpand) {
         btnExpand.disabled = !readyExpand;
-        btnExpand.textContent = `Expand to ${nextName} (+${pendingGold} [🥨★])`;
+        if (!btnNextName && !btnPendingGold) {
+          btnExpand.textContent = `Expand to ${nextName} (+${pendingGold} [🥨★])`;
+        }
       }
     }
 
@@ -783,10 +773,9 @@ const AchievementManager = {
     const hubLifePretzEl = document.getElementById("hub-lifetime-pretzels");
     const hubGoldUiEl = document.getElementById("hub-gold-ui-status");
 
-    const fmtSecs = typeof formatDuration === "function" ? formatDuration : (s) => `${s}s`;
-    if (hubTotalTimeEl) hubTotalTimeEl.textContent = fmtSecs(totalAllContinentsSecs);
-    if (hubContinentTimeEl) hubContinentTimeEl.textContent = fmtSecs(continentSecs);
-    if (hubBestTimeEl) hubBestTimeEl.textContent = bestEverSecs > 0 ? fmtSecs(bestEverSecs) : "—";
+    if (hubTotalTimeEl) hubTotalTimeEl.textContent = safeFormatSecs(totalAllContinentsSecs);
+    if (hubContinentTimeEl) hubContinentTimeEl.textContent = safeFormatSecs(continentSecs);
+    if (hubBestTimeEl) hubBestTimeEl.textContent = bestEverSecs > 0 ? safeFormatSecs(bestEverSecs) : "—";
     if (hubRunPretzEl) hubRunPretzEl.textContent = runPretzels.toLocaleString();
     if (hubBestPretzEl) hubBestPretzEl.textContent = bestPretzels.toLocaleString();
     if (hubLifePretzEl) hubLifePretzEl.textContent = lifetimeTotal.toLocaleString();
@@ -807,33 +796,27 @@ const AchievementManager = {
     if (totalModal) totalModal.textContent = ACHIEVEMENTS_LIST.length;
   },
 
-  setLeaderboardMode(mode) {
-    const valid = ["pretzels", "time", "domination", "gold"];
-    activeLeaderboardMode = valid.includes(mode) ? mode : "pretzels";
-    const map = {
-      pretzels: "btn-lb-pretzels",
-      time: "btn-lb-time",
-      domination: "btn-lb-domination",
-      gold: "btn-lb-gold"
-    };
-    Object.entries(map).forEach(([k, id]) => {
-      const btn = document.getElementById(id);
-      if (btn) btn.classList.toggle("active", activeLeaderboardMode === k);
-    });
-    renderLeaderboard();
-    syncAndFetchLeaderboard(false);
-  },
+setLeaderboardMode(mode) {
+  const valid = ["pretzels", "domination", "gold"];
+  activeLeaderboardMode = valid.includes(mode) ? mode : "pretzels";
+  const map = {
+    pretzels: "btn-lb-pretzels",
+    domination: "btn-lb-domination",
+    gold: "btn-lb-gold"
+  };
+  Object.entries(map).forEach(([k, id]) => {
+    const btn = document.getElementById(id);
+    if (btn) btn.classList.toggle("active", activeLeaderboardMode === k);
+  });
+  renderLeaderboard();
+  syncAndFetchLeaderboard(false);
+},
 
   renderModal() {
     const listEl = document.getElementById("achievements-grid");
     if (!listEl) return;
 
     const unlocked = this.getUnlockedIds();
-    this.updateButtonCount();
-    renderContinentStatusChips();
-    renderSpinningGlobe();
-    renderLeaderboard();
-    syncAndFetchLeaderboard(false);
     listEl.innerHTML = "";
 
     ACHIEVEMENTS_LIST.forEach(ach => {
@@ -846,5 +829,11 @@ const AchievementManager = {
       `;
       listEl.appendChild(card);
     });
+
+    try { this.updateButtonCount(); } catch (e) { console.error(e); }
+    try { renderContinentStatusChips(); } catch (e) { console.error(e); }
+    try { renderSpinningGlobe(); } catch (e) { console.error(e); }
+    try { renderLeaderboard(); } catch (e) { console.error(e); }
+    try { syncAndFetchLeaderboard(false); } catch (e) { console.error(e); }
   }
 };

@@ -1,10 +1,8 @@
 const THEME_STORAGE_KEY = "petes_pretzels_theme";
 const COLLAPSED_SECTIONS_KEY = "petes_pretzels_collapsed_sections_v1";
 const AUDIO_PREFS_KEY = "petes_pretzels_audio_v1";
-// Shooting star: checked every minute, ~1 in 90 per check, so roughly once per 1.5 hours on average.
 const SHOOTING_STAR_CHECK_MS = 60 * 1000;
 const SHOOTING_STAR_CHANCE = 1 / 90;
-// Star twinkle: one random star every 4 to 12 seconds.
 const STAR_TWINKLE_MIN_MS = 4000;
 const STAR_TWINKLE_MAX_MS = 12000;
 const MAX_CLICK_POPS = 12;
@@ -13,9 +11,6 @@ const STARFIELD_STAR_COUNT = 24;
 const FMT2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const FMT1 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-// unlock = continent index (0 = NA ... 6 = Antarctica) needed before the track appears in the picker.
-// Bonus tracks (unlock 7) open once you reach Global Franchise.
-// galactic-spacetrip.mp3 removed; painted_sky.mp3 is default.
 const MUSIC_TRACKS = [
   { file: "painted_sky.mp3", label: "Beneath a Painted Sky", unlock: 0 },
   { file: "luminous_canopy.mp3", label: "Under the Luminous Canopy", unlock: 1 },
@@ -30,13 +25,13 @@ const MUSIC_TRACKS = [
 ];
 
 const CONTINENT_THEME_MAP = [
-  "espresso",       // 0: North America
-  "emerald",        // 1: South America
-  "indigo",         // 2: Europe
-  "sahara",         // 3: Africa
-  "cyber",          // 4: Asia
-  "coral",          // 5: Oceania
-  "glacial"         // 6: Antarctica
+  "espresso",
+  "emerald",
+  "indigo",
+  "sahara",
+  "cyber",
+  "coral",
+  "glacial"
 ];
 
 const THEMES_CATALOG = [
@@ -159,7 +154,6 @@ const SoundSystem = {
   },
 
   buildRandomizedContinentMap() {
-    // Keep index 0 on painted_sky.mp3 as default; randomize remaining slots across available tracks.
     const others = MUSIC_TRACKS.filter(t => t.file !== "painted_sky.mp3").map(t => t.file);
     for (let i = others.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -254,26 +248,38 @@ const SoundSystem = {
   },
 
   routeBgmThroughGain() {
-    if (this.bgmGain) return true;
-    if (this.elementVolumeWorks()) return false;
+    if (this.bgmSource) return true;
     const ctx = this.ensureContext();
     if (!ctx || !this.bgmEl || typeof ctx.createMediaElementSource !== "function") return false;
     try {
       this.bgmSource = ctx.createMediaElementSource(this.bgmEl);
-      this.bgmGain = ctx.createGain();
       this.analyser = typeof ctx.createAnalyser === "function" ? ctx.createAnalyser() : null;
       if (this.analyser) {
         this.analyser.fftSize = 256;
+        this.analyser.smoothingTimeConstant = 0.72;
         this.analyserData = new Uint8Array(this.analyser.frequencyBinCount);
-        this.bgmSource.connect(this.analyser);
-        this.analyser.connect(this.bgmGain);
-      } else {
-        this.bgmSource.connect(this.bgmGain);
       }
-      this.bgmGain.connect(ctx.destination);
+
+      if (!this.elementVolumeWorks() && typeof ctx.createGain === "function") {
+        this.bgmGain = ctx.createGain();
+        if (this.analyser) {
+          this.bgmSource.connect(this.analyser);
+          this.analyser.connect(this.bgmGain);
+        } else {
+          this.bgmSource.connect(this.bgmGain);
+        }
+        this.bgmGain.connect(ctx.destination);
+      } else {
+        if (this.analyser) {
+          this.bgmSource.connect(this.analyser);
+          this.analyser.connect(ctx.destination);
+        } else {
+          this.bgmSource.connect(ctx.destination);
+        }
+      }
       return true;
     } catch (e) {
-      console.error("BGM gain routing failed:", e);
+      console.error("BGM audio graph routing failed:", e);
       this.bgmSource = null;
       this.bgmGain = null;
       this.analyser = null;
@@ -289,9 +295,10 @@ const SoundSystem = {
     try {
       this.analyser.getByteFrequencyData(this.analyserData);
       let sum = 0;
-      const bins = Math.min(12, this.analyserData.length);
+      const bins = Math.min(10, this.analyserData.length);
       for (let i = 0; i < bins; i++) sum += this.analyserData[i];
-      return Math.min(1, sum / (bins * 255));
+      const norm = sum / (bins * 255);
+      return Math.max(0, Math.min(1, (norm - 0.18) * 1.45));
     } catch (e) {
       return 0;
     }
@@ -313,7 +320,7 @@ const SoundSystem = {
       const p = bgm.play();
       if (p && p.catch) p.catch(e => console.warn("Music play blocked/failed:", e && e.name, e && e.message));
     };
-    const ctx = this.bgmGain ? this.ensureContext() : null;
+    const ctx = this.bgmSource ? this.ensureContext() : null;
     if (ctx && ctx.state !== "running") {
       ctx.resume().then(start, start);
     } else {
@@ -693,7 +700,7 @@ function hasAllAchievementsUnlocked() {
 function hasSubHourFullRunWin() {
   if (typeof GameState === "undefined") return false;
   const bestSecs = Number(GameState.bestRunSeconds || 0);
-  const reachedFinal = Boolean(GameState.goldUiUnlocked) || Math.max(GameState.continentIndex || 0, GameState.highestContinentReached || 0) >= 7;
+  const reachedFinal = Boolean(GameState.completedFullRun) || Boolean(GameState.goldUiUnlocked);
   return reachedFinal && bestSecs > 0 && bestSecs <= 3600;
 }
 
@@ -972,20 +979,16 @@ function updateAudioReactiveStage() {
   const stageEl = getEl("ascii-stage");
   if (!stageEl) return;
   const isReactiveTheme = document.body.classList.contains("theme-cyber") || document.body.classList.contains("theme-gold-solid");
-  if (!isReactiveTheme) {
-    stageEl.style.boxShadow = "";
-    return;
-  }
-  const bass = SoundSystem.getBassLevel();
-  if (bass > 0.05) {
-    const glowPx = Math.round(8 + bass * 22);
-    const alpha = (0.25 + bass * 0.55).toFixed(2);
-    const color = document.body.classList.contains("theme-cyber")
-      ? `rgba(255, 94, 196, ${alpha})`
-      : `rgba(255, 210, 63, ${alpha})`;
-    stageEl.style.boxShadow = `0 0 ${glowPx}px ${color}, inset 0 0 ${Math.round(bass * 10)}px ${color}`;
+  const bass = isReactiveTheme ? SoundSystem.getBassLevel() : 0;
+
+  if (isReactiveTheme && bass > 0.03) {
+    stageEl.classList.add("crt-bass-hit");
+    stageEl.style.setProperty("--bass-hit", bass.toFixed(3));
+    stageEl.style.transform = `scale(${(1 + bass * 0.03).toFixed(4)})`;
   } else {
-    stageEl.style.boxShadow = "";
+    stageEl.classList.remove("crt-bass-hit");
+    stageEl.style.removeProperty("--bass-hit");
+    stageEl.style.transform = "";
   }
 }
 
@@ -1125,6 +1128,8 @@ async function executeFullWipe() {
     GameState.fastestDominationSeconds = 0;
     GameState.totalPlaySecondsAllRuns = 0;
     GameState.completedFullRun = false;
+    GameState.goldUiUnlocked = false;
+    GameState.highestContinentReached = 0;
     GameState.pretzels = 0;
     GameState.started = false;
     GameState.playerName = "";
@@ -1150,7 +1155,7 @@ async function executeFullWipe() {
     liveLeaderboardRows = [];
   }
   if (typeof lastLeaderboardSyncByMode !== "undefined") {
-    lastLeaderboardSyncByMode = { pretzels: 0, time: 0, domination: 0, gold: 0 };
+    lastLeaderboardSyncByMode = { pretzels: 0, domination: 0, gold: 0 };
   }
   if (typeof lastLeaderboardPushSig !== "undefined") {
     lastLeaderboardPushSig = "";
@@ -1368,7 +1373,7 @@ window.forceStartGame = startGameFromModal;
 function openEndingModal(records = {}) {
   const goldCount = GameState.goldenPretzels || 0;
   const runSecs = Math.floor(
-    Number.isFinite(records.runSecs) ? records.runSecs : (GameState.elapsedRunSeconds || 0)
+    Number.isFinite(records.runSecs) ? records.runSecs : (GameState.bestRunSeconds || 0)
   );
   const bestSecs = Math.floor(GameState.bestRunSeconds || runSecs);
   const runPretzels = Math.floor(
@@ -2256,7 +2261,6 @@ const PLINKO_COLS = 19;
 const PLINKO_INNER_COLS = PLINKO_COLS - 2;
 const PLINKO_ROWS = 6;
 const PLINKO_COST = 50;
-const MAX_FALLING_PRETZELS = 3;
 let plinkoDropperPos = 9;
 let plinkoDropperDir = 1;
 let plinkoBall = null;
@@ -2851,6 +2855,7 @@ function updateRangeTargetsUI() {
     }
   }
 }
+
 function getBuffMult(kind) {
   if (typeof GameState === "undefined" || GameState._simulatingOffline) return 1;
   const buffs = Array.isArray(GameState.activeBuffs) ? GameState.activeBuffs : [];
@@ -3084,16 +3089,15 @@ function renderProjects() {
   const container = getEl("projects-list");
   if (!container) return;
 
-  const currentCont = GameState.continentIndex || 0;
-  const unlockedProjects = Projects.filter(p => {
-    if (GameState.completedProjects.includes(p.id)) return false;
-    if (p.minContinent && currentCont < p.minContinent) return false;
-    return p.trigger();
-  });
+  if (!Array.isArray(GameState.completedProjects)) GameState.completedProjects = [];
 
-  const completedCount = Projects.filter(p => GameState.completedProjects.includes(p.id)).length;
+  const currentCont = GameState.continentIndex || 0;
+  const availablePool = Projects.filter(p => !p.minContinent || currentCont >= p.minContinent);
+  const unlockedProjects = availablePool.filter(p => !GameState.completedProjects.includes(p.id) && p.trigger());
+  const completedCount = availablePool.filter(p => GameState.completedProjects.includes(p.id)).length;
+
   setText("rd-completed-count", completedCount);
-  setText("rd-total-count", Projects.length);
+  setText("rd-total-count", availablePool.length);
 
   if (unlockedProjects.length > 0 || GameState.unlockedMinigame || GameState.unlockedPlinko || completedCount > 0) {
     showEl("panel-projects");
@@ -3104,7 +3108,8 @@ function renderProjects() {
     return `${p.id}:${canAfford ? 1 : 0}`;
   }).join("|");
 
-  if (container.dataset.renderedIds === unlockedProjects.map(p => p.id).join(",")) {
+  const nextIds = unlockedProjects.map(p => p.id).join(",");
+  if (nextIds.length > 0 && container.dataset.renderedIds === nextIds) {
     if (affordSig !== lastProjectAffordSig) {
       lastProjectAffordSig = affordSig;
       unlockedProjects.forEach(p => {
@@ -3116,7 +3121,7 @@ function renderProjects() {
   }
 
   lastProjectAffordSig = affordSig;
-  container.dataset.renderedIds = unlockedProjects.map(p => p.id).join(",");
+  container.dataset.renderedIds = nextIds;
   container.innerHTML = "";
 
   unlockedProjects.forEach(proj => {
@@ -3141,13 +3146,17 @@ function renderProjects() {
 
     const btn = card.querySelector("button");
     btn.addEventListener("click", () => {
+      if (!Array.isArray(GameState.completedProjects)) GameState.completedProjects = [];
+      if (GameState.completedProjects.includes(proj.id)) return;
       if (GameState.funds >= proj.cashCost && GameState.researchPoints >= rpCost) {
         GameState.funds -= proj.cashCost;
         if (rpCost > 0) GameState.researchPoints -= rpCost;
         GameState.completedProjects.push(proj.id);
         proj.effect();
         SoundSystem.playSfx("buy");
+        card.remove();
         container.dataset.renderedIds = "";
+        lastProjectAffordSig = "";
         requestRender();
       }
     });
@@ -3514,7 +3523,6 @@ function bindControls() {
   if (controlsBound) return;
   controlsBound = true;
 
-  // Intro pretzel trigger -> opens Shop Name & ASCII picker setup modal
   const introTrigger = getEl("intro-pretzel-trigger");
   if (introTrigger) {
     introTrigger.addEventListener("click", (e) => {
@@ -3747,26 +3755,22 @@ function bindControls() {
   });
 
   onClick("btn-lb-pretzels", () => {
-    if (typeof AchievementManager !== "undefined") AchievementManager.setLeaderboardMode("pretzels");
-  });
+  if (typeof AchievementManager !== "undefined") AchievementManager.setLeaderboardMode("pretzels");
+});
 
-  onClick("btn-lb-time", () => {
-    if (typeof AchievementManager !== "undefined") AchievementManager.setLeaderboardMode("time");
-  });
+onClick("btn-lb-domination", () => {
+  if (typeof AchievementManager !== "undefined") AchievementManager.setLeaderboardMode("domination");
+});
 
-  onClick("btn-lb-domination", () => {
-    if (typeof AchievementManager !== "undefined") AchievementManager.setLeaderboardMode("domination");
-  });
-
-  onClick("btn-lb-gold", () => {
-    if (typeof AchievementManager !== "undefined") AchievementManager.setLeaderboardMode("gold");
-  });
+onClick("btn-lb-gold", () => {
+  if (typeof AchievementManager !== "undefined") AchievementManager.setLeaderboardMode("gold");
+});
 
   onClick("btn-expand-continent", () => {
     if (typeof AchievementManager === "undefined" || !AchievementManager.canExpandContinent()) return;
-   const nextName = GameState.getNextContinentName();
-   const { earnedGold, conqueringFinalWorld, completedFullRunSecs } = GameState.expandToNextContinent();
-   const records = conqueringFinalWorld ? GameState.finalizeRunRecords(completedFullRunSecs) : null;
+    const nextName = GameState.getNextContinentName();
+    const { earnedGold, conqueringFinalWorld, completedFullRunSecs } = GameState.expandToNextContinent();
+    const records = conqueringFinalWorld ? GameState.finalizeRunRecords(completedFullRunSecs) : null;
 
     resetRegionalPanelsUI();
     updateDemand();

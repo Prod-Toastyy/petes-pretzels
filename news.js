@@ -1,211 +1,208 @@
 // news.js
-// News popup engine: queue, random headline timer, milestone checks.
-// Requires news-data.js (loaded first) and state.js (GameState).
+// Non-blocking news headline popup inside the top console bar.
+// Uses NEWS_RANDOM, NEWS_MILESTONES, NEWS_ACHIEVEMENTS, NEWS_CONFIG from news-data.js.
 
 const NewsSystem = {
   queue: [],
-  showing: false,
-  lastShownAt: 0,
-  randomTimer: null,
-  hideTimer: null,
-  lastRandomIdx: -1,
-
-  _cfg() {
-    return (typeof NEWS_CONFIG !== "undefined") ? NEWS_CONFIG : {
-      randomMinMs: 150000, randomMaxMs: 300000, cooldownMs: 45000, displayMs: 6500, maxQueue: 4
-    };
-  },
-
-  _now() {
-    return Date.now();
-  },
-
-  _canRun() {
-    if (typeof GameState === "undefined") return false;
-    if (!GameState.started) return false;
-    if (GameState._simulatingOffline) return false;
-    return true;
-  },
-
-  // Public: display a headline. type: "random" | "milestone" | "achievement" | "continent"
-  // Non-random headlines always queue. Random ones are dropped if the queue is busy.
-  show(text, type) {
-    if (typeof text !== "string" || !text.trim()) return false;
-    if (GameState && GameState._simulatingOffline) return false;
-    const kind = type || "random";
-    if (kind === "random" && (this.showing || this.queue.length >= this._cfg().maxQueue)) {
-      return false;
-    }
-    this.queue.push({ text: text.trim(), type: kind });
-    this._processQueue();
-    return true;
-  },
-
-  _processQueue() {
-    if (this.showing || this.queue.length === 0) return;
-    const item = this.queue.shift();
-    this.showing = true;
-    this.lastShownAt = this._now();
-
-    const el = (typeof document !== "undefined") ? document.getElementById("news-popup") : null;
-    const textEl = (typeof document !== "undefined") ? document.getElementById("news-popup-text") : null;
-    const kickerEl = (typeof document !== "undefined") ? document.getElementById("news-popup-kicker") : null;
-
-    if (!el || !textEl) {
-      // No DOM (or markup missing): don't get stuck.
-      this.showing = false;
-      return;
-    }
-
-    const kickers = { random: "BREAKING NEWS", milestone: "MARKET WATCH", achievement: "SPECIAL REPORT", continent: "WORLD NEWS" };
-    if (kickerEl) kickerEl.textContent = kickers[item.type] || "BREAKING NEWS";
-    textEl.textContent = item.text;
-    el.dataset.newsType = item.type;
-
-    const box = document.getElementById("console-box");
-    if (box) box.classList.add("news-active");
-    el.classList.remove("hidden");
-    void el.offsetWidth;
-    el.classList.add("show");
-    this._fitMarquee(textEl);
-
-    clearTimeout(this.hideTimer);
-    this.hideTimer = setTimeout(() => this._hideCurrent(), this._cfg().displayMs);
-  },
-
-  // If the headline is wider than the top bar, slowly scroll it (same idea as the console line).
-  _fitMarquee(textEl) {
-    textEl.classList.remove("marquee");
-    textEl.style.removeProperty("--marquee-dist");
-    textEl.style.removeProperty("--marquee-time");
-    const viewport = textEl.parentElement;
-    if (!viewport) return;
-    const overflow = textEl.scrollWidth - viewport.clientWidth;
-    if (overflow > 2) {
-      const secs = Math.max(4, overflow / 40 + 2);
-      textEl.style.setProperty("--marquee-dist", `-${Math.ceil(overflow + 4)}px`);
-      textEl.style.setProperty("--marquee-time", `${secs.toFixed(1)}s`);
-      void textEl.offsetWidth;
-      textEl.classList.add("marquee");
-    }
-  },
-
-  _hideCurrent() {
-    const el = (typeof document !== "undefined") ? document.getElementById("news-popup") : null;
-    if (el) el.classList.remove("show");
-    setTimeout(() => {
-      if (el) el.classList.add("hidden");
-      const box = document.getElementById("console-box");
-      if (box && this.queue.length === 0) box.classList.remove("news-active");
-      this.showing = false;
-      this.lastShownAt = this._now();
-      this._processQueue();
-    }, 350);
-  },
-
-  // Called when an achievement unlocks.
-  onAchievement(ach) {
-    if (!ach || !this._canRun()) return;
-    const override = (typeof NEWS_ACHIEVEMENTS !== "undefined") ? NEWS_ACHIEVEMENTS[ach.id] : null;
-    const text = override || (ach.title ? `Achievement: ${ach.title}` : "");
-    this.show(text, "achievement");
-  },
-
-  _seen() {
-    if (!GameState.newsSeen || typeof GameState.newsSeen !== "object" || Array.isArray(GameState.newsSeen)) {
-      GameState.newsSeen = {};
-    }
-    return GameState.newsSeen;
-  },
-
-  // Run from the LIVE tick only. Each milestone fires once, ever (survives prestige).
-  // For funds/pretzels, if several thresholds are crossed at once (old save, big jump)
-  // only the highest one is shown and the lower ones are marked seen silently.
-  checkMilestones() {
-    if (!this._canRun()) return;
-    if (typeof NEWS_MILESTONES === "undefined") return;
-    const seen = this._seen();
-
-    const funds = Number(GameState.funds) || 0;
-    const lifetime = (Number(GameState.lifetimePretzelsAllRuns) || 0) + (Number(GameState.pretzels) || 0);
-    const contIdx = GameState.continentIndex || 0;
-
-    const bestByType = { funds: null, pretzels: null };
-    for (const m of NEWS_MILESTONES) {
-      if (seen[m.id]) continue;
-      if (m.type === "funds" && funds >= m.at) {
-        if (!bestByType.funds || m.at > bestByType.funds.at) bestByType.funds = m;
-      } else if (m.type === "pretzels" && lifetime >= m.at) {
-        if (!bestByType.pretzels || m.at > bestByType.pretzels.at) bestByType.pretzels = m;
-      } else if (m.type === "continent" && contIdx >= m.at) {
-        // Only announce the continent you are actually on; older ones are marked silently.
-        seen[m.id] = true;
-        if (contIdx === m.at) this.show(m.text, "continent");
-      }
-    }
-
-    for (const type of ["funds", "pretzels"]) {
-      const best = bestByType[type];
-      if (!best) continue;
-      for (const m of NEWS_MILESTONES) {
-        if (m.type === type && m.at <= best.at) seen[m.id] = true;
-      }
-      this.show(best.text, "milestone");
-    }
-  },
-
-  // Random headline timer. Reschedules itself.
-  _pickRandom() {
-    if (typeof NEWS_RANDOM === "undefined" || !NEWS_RANDOM.length) return null;
-    const contIdx = (typeof GameState !== "undefined" && GameState.continentIndex) || 0;
-    const pool = NEWS_RANDOM
-      .map(h => (typeof h === "string" ? { text: h, minContinent: 0 } : h))
-      .filter(h => h && h.text && (h.minContinent || 0) <= contIdx);
-    if (!pool.length) return null;
-    let idx = Math.floor(Math.random() * pool.length);
-    if (pool.length > 1 && idx === this.lastRandomIdx) idx = (idx + 1) % pool.length;
-    this.lastRandomIdx = idx;
-    return pool[idx].text;
-  },
-
-  _scheduleRandom(delayMs) {
-    clearTimeout(this.randomTimer);
-    const cfg = this._cfg();
-    const delay = (typeof delayMs === "number")
-      ? delayMs
-      : cfg.randomMinMs + Math.random() * Math.max(0, cfg.randomMaxMs - cfg.randomMinMs);
-    this.randomTimer = setTimeout(() => this._randomTick(), delay);
-  },
-
-  _randomTick() {
-    const cfg = this._cfg();
-    const busy = this.showing || this.queue.length > 0;
-    const cooling = (this._now() - this.lastShownAt) < cfg.cooldownMs;
-    const hidden = (typeof document !== "undefined") && document.hidden;
-    if (!this._canRun() || busy || cooling || hidden) {
-      this._scheduleRandom(10000); // try again shortly
-      return;
-    }
-    const text = this._pickRandom();
-    if (text) this.show(text, "random");
-    this._scheduleRandom();
-  },
+  active: null,
+  activeTimer: 0,
+  randomTimer: 0,
+  cooldownTimer: 0,
 
   init() {
-    this._scheduleRandom();
+    this.randomTimer = this.nextRandomDelay();
+    this.hidePopup();
+  },
+
+  nextRandomDelay() {
+    const cfg = typeof NEWS_CONFIG !== "undefined" ? NEWS_CONFIG : {};
+    const minMs = cfg.randomMinMs || 150000;
+    const maxMs = Math.max(minMs, cfg.randomMaxMs || 300000);
+    return (minMs + Math.random() * (maxMs - minMs)) / 1000;
+  },
+
+  getCooldownSec() {
+    const cfg = typeof NEWS_CONFIG !== "undefined" ? NEWS_CONFIG : {};
+    return (cfg.cooldownMs || 45000) / 1000;
+  },
+
+  getDisplaySec() {
+    const cfg = typeof NEWS_CONFIG !== "undefined" ? NEWS_CONFIG : {};
+    return (cfg.displayMs || 6500) / 1000;
+  },
+
+  getMaxQueue() {
+    const cfg = typeof NEWS_CONFIG !== "undefined" ? NEWS_CONFIG : {};
+    return cfg.maxQueue || 4;
+  },
+
+  enqueue(kicker, text, { isRandom = false } = {}) {
+    if (!text) return;
+    const maxQ = this.getMaxQueue();
+    if (isRandom && this.queue.length >= maxQ) return;
+    if (!isRandom && this.queue.length >= maxQ) {
+      const idx = this.queue.findIndex(item => item.isRandom);
+      if (idx !== -1) this.queue.splice(idx, 1);
+      else this.queue.shift();
+    }
+    this.queue.push({ kicker: kicker || "BREAKING NEWS", text });
+    if (!this.active) {
+      this.showNext();
+    }
+  },
+
+  showNext() {
+    if (this.queue.length === 0) {
+      this.hidePopup();
+      return;
+    }
+    const item = this.queue.shift();
+    this.active = item;
+    this.activeTimer = this.getDisplaySec();
+    this.cooldownTimer = this.getCooldownSec();
+
+    const box = document.getElementById("console-box");
+    const popup = document.getElementById("news-popup");
+    const kickerEl = document.getElementById("news-popup-kicker");
+    const textEl = document.getElementById("news-popup-text");
+
+    if (kickerEl) kickerEl.textContent = item.kicker;
+    if (textEl) {
+      textEl.classList.remove("marquee");
+      textEl.style.removeProperty("--marquee-dist");
+      textEl.style.removeProperty("--marquee-time");
+      textEl.textContent = item.text;
+    }
+    if (popup) {
+      popup.classList.remove("hidden");
+      void popup.offsetWidth;
+      popup.classList.add("show");
+    }
+    if (box) box.classList.add("news-active");
+
+    if (textEl && popup) {
+      requestAnimationFrame(() => {
+        const viewport = popup.querySelector(".news-popup-viewport") || box;
+        if (!viewport) return;
+        const overflow = textEl.scrollWidth - viewport.clientWidth;
+        if (overflow > 2) {
+          const secs = Math.max(5, overflow / 28 + 2);
+          textEl.style.setProperty("--marquee-dist", `-${Math.ceil(overflow + 4)}px`);
+          textEl.style.setProperty("--marquee-time", `${secs.toFixed(1)}s`);
+          void textEl.offsetWidth;
+          textEl.classList.add("marquee");
+        }
+      });
+    }
+  },
+
+  hidePopup() {
+    this.active = null;
+    this.activeTimer = 0;
+    const box = document.getElementById("console-box");
+    const popup = document.getElementById("news-popup");
+    const textEl = document.getElementById("news-popup-text");
+    if (box) box.classList.remove("news-active");
+    if (popup) {
+      popup.classList.remove("show");
+      popup.classList.add("hidden");
+    }
+    if (textEl) {
+      textEl.classList.remove("marquee");
+      textEl.textContent = "";
+    }
+  },
+
+  pickRandomHeadline() {
+    if (typeof NEWS_RANDOM === "undefined" || !Array.isArray(NEWS_RANDOM) || NEWS_RANDOM.length === 0) {
+      return null;
+    }
+    const contIdx = typeof GameState !== "undefined" ? Math.max(0, GameState.continentIndex || 0) : 0;
+    const eligible = NEWS_RANDOM.filter(entry => {
+      if (typeof entry === "string") return true;
+      if (entry && typeof entry.text === "string") {
+        const minC = Number(entry.minContinent || 0);
+        return contIdx >= minC;
+      }
+      return false;
+    }).map(entry => (typeof entry === "string" ? entry : entry.text));
+
+    if (eligible.length === 0) return null;
+    return eligible[Math.floor(Math.random() * eligible.length)];
+  },
+
+  checkMilestones(state) {
+    if (!state || !state.started || typeof NEWS_MILESTONES === "undefined" || !Array.isArray(NEWS_MILESTONES)) {
+      return;
+    }
+    if (!state.newsSeen || typeof state.newsSeen !== "object" || Array.isArray(state.newsSeen)) {
+      state.newsSeen = {};
+    }
+
+    const totalPretzels = typeof state.getTotalLifetimePretzelsAllRuns === "function"
+      ? state.getTotalLifetimePretzelsAllRuns()
+      : ((state.lifetimePretzelsAllRuns || 0) + (state.pretzels || 0));
+    const currentFunds = Number(state.funds || 0);
+    const contIdx = Math.max(0, Number(state.continentIndex || 0));
+
+    for (const m of NEWS_MILESTONES) {
+      if (!m || !m.id || state.newsSeen[m.id]) continue;
+      let hit = false;
+      if (m.type === "funds" && currentFunds >= m.at) hit = true;
+      else if (m.type === "pretzels" && totalPretzels >= m.at) hit = true;
+      else if (m.type === "continent" && contIdx >= m.at) hit = true;
+
+      if (hit) {
+        state.newsSeen[m.id] = true;
+        this.enqueue("MILESTONE", m.text, { isRandom: false });
+      }
+    }
+  },
+
+  onAchievement(ach) {
+    if (!ach) return;
+    const custom = (typeof NEWS_ACHIEVEMENTS !== "undefined" && NEWS_ACHIEVEMENTS && NEWS_ACHIEVEMENTS[ach.id])
+      ? NEWS_ACHIEVEMENTS[ach.id]
+      : `${ach.title} unlocked!`;
+    this.enqueue("ACHIEVEMENT", custom, { isRandom: false });
+  },
+
+  tick(dt) {
+    if (typeof GameState === "undefined" || !GameState.started) return;
+
+    this.checkMilestones(GameState);
+
+    if (this.active) {
+      this.activeTimer -= dt;
+      if (this.activeTimer <= 0) {
+        this.hidePopup();
+        if (this.queue.length > 0) {
+          this.showNext();
+        }
+      }
+    } else if (this.queue.length > 0) {
+      this.showNext();
+    }
+
+    if (this.cooldownTimer > 0) {
+      this.cooldownTimer = Math.max(0, this.cooldownTimer - dt);
+    }
+
+    this.randomTimer -= dt;
+    if (this.randomTimer <= 0) {
+      this.randomTimer = this.nextRandomDelay();
+      if (this.cooldownTimer <= 0 && !this.active) {
+        const headline = this.pickRandomHeadline();
+        if (headline) {
+          this.enqueue("BREAKING NEWS", headline, { isRandom: true });
+        }
+      }
+    }
   }
 };
 
-// Global convenience wrappers used by main.js
-function showNews(text, type) { return NewsSystem.show(text, type); }
-function checkNewsMilestones() { NewsSystem.checkMilestones(); }
-
-if (typeof window !== "undefined") {
-  window.NewsSystem = NewsSystem;
-  window.showNews = showNews;
-  window.checkNewsMilestones = checkNewsMilestones;
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => NewsSystem.init());
+} else {
   NewsSystem.init();
-}
-if (typeof module !== "undefined" && module.exports) {
-  module.exports = { NewsSystem, showNews, checkNewsMilestones };
 }
