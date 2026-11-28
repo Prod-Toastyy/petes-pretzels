@@ -1,6 +1,6 @@
 const GAME_VERSION = "BETA.14";
-const SAVE_KEY = "petes_pretzels_save_v4";
-const HIGH_SCORES_KEY = "petes_pretzels_high_scores_v1";
+const SAVE_KEY = "petes_pretzels_save_v5";
+const HIGH_SCORES_KEY = "petes_pretzels_high_scores_v2";
 const MAX_OFFLINE_SECONDS = 24 * 60 * 60;
 
 const CONTINENTS = [
@@ -312,42 +312,43 @@ const GameState = {
     }
   },
 
-recordDominationTime(secs) {
-  const cleanSecs = Math.floor(Number(secs) || 0);
-  if (cleanSecs > 0 && ((this.fastestDominationSeconds || 0) === 0 || cleanSecs < this.fastestDominationSeconds)) {
-    this.fastestDominationSeconds = cleanSecs;
+  recordDominationTime(secs) {
+    const cleanSecs = Math.floor(Number(secs) || 0);
+    if (cleanSecs > 0 && ((this.fastestDominationSeconds || 0) === 0 || cleanSecs < this.fastestDominationSeconds)) {
+      this.fastestDominationSeconds = cleanSecs;
+      this.syncPersistentHighScores();
+    }
+  },
+
+  finalizeRunRecords(completedRunSecs = null) {
+    this.recordRunProgress(0);
+    const currentSecs = Math.floor(
+      Number.isFinite(completedRunSecs) && completedRunSecs > 0
+        ? completedRunSecs
+        : (this.elapsedRunSeconds || 0)
+    );
+    let isNewBestTime = false;
+    let isNewBestPretzels = false;
+
+    this.completedFullRun = true;
+    if (currentSecs > 0 && ((this.bestRunSeconds || 0) === 0 || currentSecs < this.bestRunSeconds)) {
+      this.bestRunSeconds = currentSecs;
+      isNewBestTime = true;
+    }
+    if (currentSecs > 0) {
+      this.recordDominationTime(currentSecs);
+    }
+
+    const runPretzels = Math.floor(this.pretzels || 0);
+    if (runPretzels >= (this.bestRunPretzels || 0) && runPretzels > 0) {
+      this.bestRunPretzels = runPretzels;
+      isNewBestPretzels = true;
+    }
+
     this.syncPersistentHighScores();
-  }
-},
+    return { isNewBestTime, isNewBestPretzels, runSecs: currentSecs, runPretzels };
+  },
 
-finalizeRunRecords(completedRunSecs = null) {
-  this.recordRunProgress(0);
-  const currentSecs = Math.floor(
-    Number.isFinite(completedRunSecs) && completedRunSecs > 0
-      ? completedRunSecs
-      : (this.elapsedRunSeconds || 0)
-  );
-  let isNewBestTime = false;
-  let isNewBestPretzels = false;
-
-  this.completedFullRun = true;
-  if (currentSecs > 0 && ((this.bestRunSeconds || 0) === 0 || currentSecs < this.bestRunSeconds)) {
-    this.bestRunSeconds = currentSecs;
-    isNewBestTime = true;
-  }
-  if (currentSecs > 0) {
-    this.recordDominationTime(currentSecs);
-  }
-
-  const runPretzels = Math.floor(this.pretzels || 0);
-  if (runPretzels >= (this.bestRunPretzels || 0) && runPretzels > 0) {
-    this.bestRunPretzels = runPretzels;
-    isNewBestPretzels = true;
-  }
-
-  this.syncPersistentHighScores();
-  return { isNewBestTime, isNewBestPretzels, runSecs: currentSecs, runPretzels };
-},
   expandToNextContinent() {
     const prevContinentIdx = this.continentIndex || 0;
     const conqueringFinalWorld = prevContinentIdx === CONTINENTS.length - 1;
@@ -493,6 +494,11 @@ finalizeRunRecords(completedRunSecs = null) {
       if (saved[key] !== undefined) {
         this[key] = saved[key];
       }
+    }
+    if (saved.gameVersion !== GAME_VERSION) {
+      this.completedFullRun = false;
+      this.bestRunSeconds = 0;
+      this.fastestDominationSeconds = 0;
     }
     this.gameVersion = GAME_VERSION;
     if (!Array.isArray(this.activeBuffs)) this.activeBuffs = [];
