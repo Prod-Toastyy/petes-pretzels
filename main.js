@@ -136,14 +136,7 @@ function onClick(id, handler) {
 
 const SoundSystem = {
   ctx: null,
-  bgmEl: null,
-  bgmSource: null,
-  bgmGain: null,
-  analyser: null,
-  analyserData: null,
-  enabledMusic: false,
   musicTrack: MUSIC_TRACKS[0].file,
-  musicVol: 0.35,
   sfxVol: 0.65,
   autoShiftMusic: true,
   randomizedContinentMap: null,
@@ -167,12 +160,10 @@ const SoundSystem = {
       const raw = localStorage.getItem(AUDIO_PREFS_KEY);
       if (raw) {
         const p = JSON.parse(raw);
-        if (typeof p.enabledMusic === "boolean") this.enabledMusic = p.enabledMusic;
         if (typeof p.musicTrack === "string" && MUSIC_TRACKS.some(t => t.file === p.musicTrack)) {
           this.musicTrack = p.musicTrack;
         }
         if (typeof p.autoShiftMusic === "boolean") this.autoShiftMusic = p.autoShiftMusic;
-        if (Number.isFinite(p.musicVol)) this.musicVol = Math.max(0, Math.min(1, p.musicVol));
         if (Number.isFinite(p.sfxVol)) this.sfxVol = Math.max(0, Math.min(1, p.sfxVol));
         if (Array.isArray(p.randomizedContinentMap) && p.randomizedContinentMap.length > 0) {
           const valid = p.randomizedContinentMap.filter(f => MUSIC_TRACKS.some(t => t.file === f));
@@ -194,10 +185,8 @@ const SoundSystem = {
   savePrefs() {
     try {
       localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify({
-        enabledMusic: this.enabledMusic,
         musicTrack: this.musicTrack,
         autoShiftMusic: this.autoShiftMusic,
-        musicVol: this.musicVol,
         sfxVol: this.sfxVol,
         randomizedContinentMap: this.randomizedContinentMap
       }));
@@ -218,146 +207,17 @@ const SoundSystem = {
     if (this.ctx && this.ctx.state !== "running" && this.ctx.state !== "closed") {
       this.ctx.resume().catch(() => {});
     }
+    if (window.ToastyyMusicDeck && typeof window.ToastyyMusicDeck.onUserGesture === "function") {
+      window.ToastyyMusicDeck.onUserGesture();
+    }
     return this.ctx;
   },
 
-  elementVolumeWorks() {
-    if (this._elVolOk !== undefined) return this._elVolOk;
-    try {
-      const probe = new Audio();
-      probe.volume = 0.5;
-      this._elVolOk = Math.abs(probe.volume - 0.5) < 0.001;
-    } catch (e) {
-      this._elVolOk = true;
-    }
-    return this._elVolOk;
-  },
-
-  ensureBgm() {
-    if (!this.bgmEl) {
-      this.bgmEl = new Audio();
-      this.bgmEl.loop = true;
-      this.bgmEl.preload = "none";
-    }
-    const desiredSrc = `music/${this.musicTrack}`;
-    if (this.bgmEl.getAttribute("src") !== desiredSrc) {
-      this.bgmEl.setAttribute("src", desiredSrc);
-    }
-    this.applyMusicVolume();
-    return this.bgmEl;
-  },
-
-  routeBgmThroughGain() {
-    if (this.bgmSource) return true;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.bgmEl || typeof ctx.createMediaElementSource !== "function") return false;
-    try {
-      this.bgmSource = ctx.createMediaElementSource(this.bgmEl);
-      this.analyser = typeof ctx.createAnalyser === "function" ? ctx.createAnalyser() : null;
-      if (this.analyser) {
-        this.analyser.fftSize = 256;
-        this.analyser.smoothingTimeConstant = 0.72;
-        this.analyserData = new Uint8Array(this.analyser.frequencyBinCount);
-      }
-
-      if (!this.elementVolumeWorks() && typeof ctx.createGain === "function") {
-        this.bgmGain = ctx.createGain();
-        if (this.analyser) {
-          this.bgmSource.connect(this.analyser);
-          this.analyser.connect(this.bgmGain);
-        } else {
-          this.bgmSource.connect(this.bgmGain);
-        }
-        this.bgmGain.connect(ctx.destination);
-      } else {
-        if (this.analyser) {
-          this.bgmSource.connect(this.analyser);
-          this.analyser.connect(ctx.destination);
-        } else {
-          this.bgmSource.connect(ctx.destination);
-        }
-      }
-      return true;
-    } catch (e) {
-      console.error("BGM audio graph routing failed:", e);
-      this.bgmSource = null;
-      this.bgmGain = null;
-      this.analyser = null;
-      this.analyserData = null;
-      return false;
-    }
-  },
-
   getBassLevel() {
-    if (!this.analyser || !this.analyserData || !this.enabledMusic || !this.bgmEl || this.bgmEl.paused) {
-      return 0;
+    if (window.ToastyyMusicDeck && typeof window.ToastyyMusicDeck.getBassLevel === "function") {
+      return window.ToastyyMusicDeck.getBassLevel();
     }
-    try {
-      this.analyser.getByteFrequencyData(this.analyserData);
-      let sum = 0;
-      const bins = Math.min(10, this.analyserData.length);
-      for (let i = 0; i < bins; i++) sum += this.analyserData[i];
-      const norm = sum / (bins * 255);
-      return Math.max(0, Math.min(1, (norm - 0.18) * 1.45));
-    } catch (e) {
-      return 0;
-    }
-  },
-
-  applyMusicVolume() {
-    if (this.bgmGain) {
-      this.bgmGain.gain.value = this.musicVol;
-      if (this.bgmEl) this.bgmEl.volume = 1;
-    } else if (this.bgmEl) {
-      this.bgmEl.volume = this.musicVol;
-    }
-  },
-
-  playBgm() {
-    const bgm = this.bgmEl;
-    if (!bgm) return;
-    const start = () => {
-      const p = bgm.play();
-      if (p && p.catch) p.catch(e => console.warn("Music play blocked/failed:", e && e.name, e && e.message));
-    };
-    const ctx = this.bgmSource ? this.ensureContext() : null;
-    if (ctx && ctx.state !== "running") {
-      ctx.resume().then(start, start);
-    } else {
-      start();
-    }
-  },
-
-  armMusicAutostart() {
-    if (!this.enabledMusic || this._autostartArmed) return;
-    this._autostartArmed = true;
-    const events = ["pointerdown", "touchend", "keydown"];
-    const disarm = () => {
-      events.forEach(ev => document.removeEventListener(ev, onGesture, true));
-      this._autostartArmed = false;
-    };
-    const onGesture = (e) => {
-      if (!this.enabledMusic) { disarm(); return; }
-      const t = e.target;
-      if (t && t.closest && t.closest("#btn-toggle-music")) return;
-      disarm();
-      if (this.bgmEl && !this.bgmEl.paused) return;
-      this.syncMusicPlayback();
-    };
-    events.forEach(ev => document.addEventListener(ev, onGesture, true));
-  },
-
-  syncMusicPlayback() {
-    const bgm = this.ensureBgm();
-    this.routeBgmThroughGain();
-    this.applyMusicVolume();
-    if (this.enabledMusic) {
-      this.playBgm();
-    } else {
-      bgm.pause();
-    }
-    this.savePrefs();
-    this.refreshControlsUI();
+    return 0;
   },
 
   playTone(freq, duration, type = "sine", gainPeak = 0.14, delaySec = 0) {
@@ -419,6 +279,16 @@ const SoundSystem = {
     return MUSIC_TRACKS.filter(t => this.isTrackUnlocked(t));
   },
 
+  getAmbientDeckTracks() {
+    const unlocked = this.getUnlockedTracks();
+    const list = unlocked.length ? unlocked : [MUSIC_TRACKS[0]];
+    return list.map(t => ({
+      src: `music/${t.file}`,
+      label: t.label,
+      zoneId: String(t.unlock || 0)
+    }));
+  },
+
   trackForContinent(idx) {
     const cIdx = Math.max(0, idx | 0);
     if (cIdx === 0) return MUSIC_TRACKS[0];
@@ -429,16 +299,16 @@ const SoundSystem = {
     return MUSIC_TRACKS.find(t => t.file === chosenFile) || MUSIC_TRACKS[0];
   },
 
-  cycleNextUnlockedTrack() {
-    const unlocked = this.getUnlockedTracks();
-    if (unlocked.length <= 1) return;
-    const curIdx = unlocked.findIndex(t => t.file === this.musicTrack);
-    const nextTrack = unlocked[(curIdx + 1) % unlocked.length] || unlocked[0];
-    this.ensureContext();
-    this.musicTrack = nextTrack.file;
-    this.syncMusicPlayback();
-    if (typeof GameState !== "undefined" && GameState.started) {
-      logMessage(`Jukebox switched to: ${nextTrack.label}`);
+  syncDeckAmbient(autoplay = false) {
+    if (!window.ToastyyMusicDeck) return;
+    if (typeof window.ToastyyMusicDeck.refreshAmbientBank === "function") {
+      window.ToastyyMusicDeck.refreshAmbientBank(this.getAmbientDeckTracks());
+    }
+    if (typeof window.ToastyyMusicDeck.selectTrackBySrc === "function") {
+      window.ToastyyMusicDeck.selectTrackBySrc(`music/${this.musicTrack}`, {
+        mode: "ambient",
+        autoplay
+      });
     }
   },
 
@@ -452,9 +322,8 @@ const SoundSystem = {
     } else if (!cur || !this.isTrackUnlocked(cur)) {
       this.musicTrack = MUSIC_TRACKS[0].file;
     }
-    this.populateTrackSelect();
+    this.syncDeckAmbient(false);
     this.refreshControlsUI();
-    if (this.bgmEl) this.ensureBgm();
     this.savePrefs();
   },
 
@@ -462,72 +331,27 @@ const SoundSystem = {
     this.buildRandomizedContinentMap();
     if (this.autoShiftMusic && typeof GameState !== "undefined") {
       this.musicTrack = this.trackForContinent(GameState.continentIndex || 0).file;
-      if (this.bgmEl || this.enabledMusic) this.syncMusicPlayback();
-      else this.savePrefs();
+      this.syncDeckAmbient(true);
+    } else if (window.ToastyyMusicDeck && typeof window.ToastyyMusicDeck.refreshAmbientBank === "function") {
+      window.ToastyyMusicDeck.refreshAmbientBank(this.getAmbientDeckTracks());
     }
-    this.populateTrackSelect();
     this.refreshControlsUI();
-  },
-
-  populateTrackSelect() {
-    const trackSel = getEl("select-music-track");
-    if (!trackSel) return;
-    trackSel.innerHTML = "";
-    MUSIC_TRACKS.filter(t => this.isTrackUnlocked(t) || t.file === this.musicTrack).forEach(t => {
-      const opt = document.createElement("option");
-      opt.value = t.file;
-      opt.textContent = t.label;
-      if (t.file === this.musicTrack) opt.selected = true;
-      trackSel.appendChild(opt);
-    });
+    this.savePrefs();
   },
 
   refreshControlsUI() {
-    const toggleBtn = getEl("btn-toggle-music");
-    const trackSel = getEl("select-music-track");
-    const musicSlider = getEl("slider-music-vol");
     const sfxSlider = getEl("slider-sfx-vol");
-    const musicLabel = getEl("music-vol-label");
     const sfxLabel = getEl("sfx-vol-label");
     const autoShiftChk = getEl("chk-music-autoshift");
-    const nextPillBtn = getEl("btn-next-track-pill");
 
-    const trackLabel = this.getTrackLabel(this.musicTrack);
-    setText("now-playing-ticker", `${this.enabledMusic ? "♪" : "⏸"} ${trackLabel}`);
-    if (nextPillBtn) {
-      nextPillBtn.disabled = this.getUnlockedTracks().length <= 1;
-    }
-
-    if (toggleBtn) toggleBtn.textContent = `Music: ${this.enabledMusic ? "ON" : "OFF"}`;
-    if (trackSel && trackSel.value !== this.musicTrack) trackSel.value = this.musicTrack;
     if (autoShiftChk) autoShiftChk.checked = Boolean(this.autoShiftMusic);
-    if (musicSlider) musicSlider.value = String(Math.round(this.musicVol * 100));
     if (sfxSlider) sfxSlider.value = String(Math.round(this.sfxVol * 100));
-    if (musicLabel) musicLabel.textContent = `${Math.round(this.musicVol * 100)}%`;
     if (sfxLabel) sfxLabel.textContent = `${Math.round(this.sfxVol * 100)}%`;
   },
 
   bindUI() {
     this.loadPrefs();
-    this.populateTrackSelect();
-    this.ensureBgm();
     this.refreshControlsUI();
-
-    onClick("btn-toggle-music", () => {
-      this.ensureContext();
-      if (this.enabledMusic && this.bgmEl && this.bgmEl.paused) {
-        this.syncMusicPlayback();
-        return;
-      }
-      this.enabledMusic = !this.enabledMusic;
-      this.syncMusicPlayback();
-    });
-
-    onClick("btn-next-track-pill", () => {
-      this.cycleNextUnlockedTrack();
-    });
-
-    this.armMusicAutostart();
 
     const autoShiftChk = getEl("chk-music-autoshift");
     if (autoShiftChk) {
@@ -535,27 +359,6 @@ const SoundSystem = {
       autoShiftChk.addEventListener("change", (e) => {
         this.autoShiftMusic = Boolean(e.target.checked);
         this.savePrefs();
-      });
-    }
-
-    const trackSel = getEl("select-music-track");
-    if (trackSel) {
-      trackSel.addEventListener("change", (e) => {
-        this.ensureContext();
-        this.musicTrack = e.target.value;
-        this.syncMusicPlayback();
-      });
-    }
-
-    const musicSlider = getEl("slider-music-vol");
-    if (musicSlider) {
-      musicSlider.addEventListener("input", (e) => {
-        this.musicVol = Math.max(0, Math.min(1, Number(e.target.value) / 100));
-        this.ensureBgm();
-        this.routeBgmThroughGain();
-        this.applyMusicVolume();
-        this.savePrefs();
-        this.refreshControlsUI();
       });
     }
 
@@ -3915,8 +3718,10 @@ onClick("btn-lb-gold", () => {
   });
 
   document.addEventListener("keydown", (e) => {
-    const activeTag = document.activeElement ? document.activeElement.tagName : "";
+    const activeEl = document.activeElement;
+    const activeTag = activeEl ? activeEl.tagName : "";
     if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
+    if (activeEl && activeEl.closest && activeEl.closest("#toastyy-bar") && e.key !== "Escape") return;
 
     const setupModal = getEl("setup-modal");
     const restartModal = getEl("restart-modal");
@@ -4041,6 +3846,18 @@ function gameLoop(timestamp) {
 }
 
 async function init() {
+  window.TOASTYY_MUSIC_CONFIG = {
+    modes: ["ambient", "beats"],
+    defaultMode: "ambient",
+    prefsKey: "toastyy_pretzels_music_deck_v2",
+    defaultVolume: 45,
+    autoPlayOnFirstGesture: true,
+    getAmbientTracks: () => SoundSystem.getAmbientDeckTracks()
+  };
+  if (window.ToastyyFX && typeof window.ToastyyFX.init === "function") {
+    window.ToastyyFX.init({ current: "pretzels", manageTheme: false });
+  }
+
   SoundSystem.bindUI();
   bindControls();
   initStarfieldBackdrop();
@@ -4066,20 +3883,12 @@ async function init() {
       if (typeof GameState !== "undefined" && GameState.started && typeof GameState.saveOnExit === "function") {
         GameState.saveOnExit();
       }
-      if (SoundSystem.bgmEl && !SoundSystem.bgmEl.paused) {
-        SoundSystem.bgmEl.pause();
-        SoundSystem._pausedForHidden = true;
-      }
     } else {
       if (typeof GameState !== "undefined" && GameState.started) {
         GameState.lastTick = Date.now();
         if (typeof syncAndFetchLeaderboard === "function") {
           syncAndFetchLeaderboard(false);
         }
-      }
-      if (SoundSystem.enabledMusic && SoundSystem._pausedForHidden) {
-        SoundSystem._pausedForHidden = false;
-        SoundSystem.playBgm();
       }
     }
   });
