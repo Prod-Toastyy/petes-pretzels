@@ -75,4 +75,3 @@ Key facts:
 - Universal unlockable themes shared across all 3 sites; port shooting-star / PS3-wave FX.
 - Cross-game unlock plumbing (shares Supabase project `eefwqgonvdcvtghnaacr` with Fly Fishing).
 - Mobile audit + performance (music FX lag on phones); collapse top-bar player into a dropdown on mobile.
-- More aggressive bass-peak reactivity; add a Bitcrush FX to the rack.
