@@ -19,7 +19,7 @@ petes-pretzels-main/
 ├── index.html          # Intro screen, modals, unified top menu bar, header, 4 game rows, mobile bar, toast, "a toastyy.art game" footer/intro branding
 ├── style.css           # All styling, mobile layout (<=768px), animations, all 14 CSS-variable themes
 ├── manifest.json       # PWA manifest
-├── toastyy-fx.js       # Shared (identical across all 3 repos): top menu bar, FX canvas/CRT, shared theme plumbing
+├── toastyy-fx.js       # Shared (identical across all 3 repos): top menu bar, 27-theme engine, FX canvas/CRT, shared theme plumbing
 ├── music-deck.js       # Shared self-contained music deck: Ambient + Toastyy Beats modes via one `#toast-audio`
 ├── ascii.js            # 12 header mascots (AsciiGallery) + 7x5 evolving module ASCII stages
 ├── supabase.js         # CloudSave: Supabase Auth + `player_saves` cloud sync, keepalive exit flush
