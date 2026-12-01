@@ -2223,4 +2223,46 @@ button.sell-btn:hover:not(:disabled) {
   #toastyy-bar {
     margin: -12px -12px 12px -12px;
   }
+  #toastyy-bar button {
+    min-height: auto;
+  }
+  .modal-card {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+}
+
+/* ---------- Shared ToastyyFX Themes & Visual FX Bridge ---------- */
+body[data-ui-theme] {
+  --bg-module: var(--bg-card);
+  --bg-track: var(--bg-page);
+  --bg-input: var(--bg-page);
+  --bg-toast: var(--bg-surface);
+  --bg-modal-backdrop: rgba(4, 8, 14, 0.84);
+  --border-panel: var(--border-subtle);
+  --border-module: var(--border-strong);
+  --border-modal: var(--border-strong);
+  --accent-hover: var(--accent-strong, var(--accent));
+  --accent-text: var(--accent-ink);
+  --trophy-gold: var(--warm, #ffd23f);
+  --btn-bg: var(--bg-card);
+  --btn-hover: var(--bg-card-hover);
+  --btn-border: var(--border-strong);
+}
+
+html:not([data-fx="off"]) body.has-toastyy-fx-bg .starfield-layer {
+  opacity: 0;
+}
+
+html[data-fx="off"] .starfield-layer,
+html[data-fx="off"] .toastyy-crt {
+  display: none !important;
+}
+
+html[data-fx="off"] .row-panel,
+html[data-fx="off"] header,
+html[data-fx="off"] #console-box,
+html[data-fx="off"] .top-stat-badge,
+html[data-fx="off"] .modal-card {
+  animation: none !important;
 }

@@ -49,14 +49,16 @@ Key facts:
 ## 3. Audio & Themes
 
 ### Audio
-- **Unified top menu bar player (`music-deck.js`):** **Ambient** mode + **Toastyy Beats** mode through one `#toast-audio`. Continent auto-shift of ambient track and bass-reactive ASCII stage are preserved. iOS GainNode / `audio.muted` fix included.
-- **Bakery Options audio section:** simplified (music controls live in the top bar).
+- **Unified top menu bar player (`music-deck.js`):** **Ambient** mode + **Toastyy Beats** mode through one `#toast-audio` (collapses into a clean dropdown on `<= 768px` mobile; Reverb & Bitcrush DSP are bypassed at 0% for zero idle mobile CPU). Continent auto-shift of ambient track and bass-reactive ASCII stage are preserved. iOS GainNode / `audio.muted` fix included.
+- **Bakery Options audio section:** SFX volume slider only (music deck lives in top bar; auto-shift toggle removed).
 - **SFX:** synthesized with Web Audio oscillators (`bake`, `buy`, `tier`, `achievement`, `prestige`); no SFX files.
-- Ambient tracks by continent unlock: `painted_sky` (0), `luminous_canopy` (1), `patterns_on_the_pane` (2), `midnight_pines` (3), `the_only_creed` (4), `jazzy` (5), `minecraft` (6), `binaural-deep-space`/`chill`/`vibes` (7). `galactic-spacetrip.mp3` is legacy (saves migrate to `painted_sky.mp3`).
-- Planned (TODO): all ambient tracks unlocked from the start; remove the auto-change checkbox; auto-switch to the area's signature track on expansion; manual switching always allowed.
+- **Ambient tracks (11, all unlocked from start):** signature continent tracks `painted_sky` (N. America), `luminous_canopy` (S. America), `patterns_on_the_pane` (Europe), `midnight_pines` (Africa), `the_only_creed` (Asia), `jazzy` (Oceania), `minecraft` (Antarctica) + bonus `binaural-deep-space`, `chill`, `vibes`, `crafting_music`. Expansion automatically shifts to the new continent's signature track; players can manually switch anytime.
 
-### Themes (14, all in `style.css` + `THEMES_CATALOG` in `main.js`; saved in `petes_pretzels_theme`)
-`espresso` (default), `computer-green`, `light-mode`, `terminal`, `copper` (starters); `emerald` (S. America), `indigo` (Europe), `sahara` (Africa), `cyber` (Asia, bass-reactive CRT), `coral` (Oceania), `glacial` (Antarctica); `gold-solid` (conquer final world, bass-reactive), `diamond-sparkly` (full run in ≤ 1h), `rgb-rainbow` (all 28 achievements).
+### Themes (32 grouped themes in `THEMES_CATALOG` + `toastyy-fx.js`; saved in `petes_pretzels_theme` + shared `.toastyy.art` cookie)
+- **Pete's Pretzels Starters (5):** `espresso`, `computer-green`, `light-mode`, `terminal`, `copper`.
+- **Toastyy Classics (3):** `amber`, `phosphor`, `cloud` (unlocked from start with ToastyyFX canvas FX).
+- **Pete's Pretzels Unlocks (9):** `emerald`, `indigo`, `sahara`, `cyber`, `coral`, `glacial`, `gold-solid`, `diamond-sparkly`, `rgb-rainbow` (native palettes + ToastyyFX animated canvas backgrounds).
+- **Cross-Game Fly Fishing Waters (11) & Trophies (4):** synced from shared Supabase `fishing_saves` (`CloudSave.loadFishingSave()`) + local fallback, including `starlight` (Celestial Tide, all 18 Fly Fishing achievements). Graphics/FX selector (`High / Low / Off`) lives in Bakery Options.
 
 ---
 

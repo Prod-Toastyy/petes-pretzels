@@ -256,18 +256,26 @@
           <span class="tier-badge">Music Deck in Top Bar</span>
         </div>
 
-        <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; cursor:pointer;">
-          <input type="checkbox" id="chk-music-autoshift" checked style="accent-color: var(--accent);">
-          Auto-shift Ambient track when I reach a new continent
-        </label>
-
         <label for="slider-sfx-vol" style="margin-bottom: 4px;">SFX Volume: <strong id="sfx-vol-label">65%</strong></label>
         <input type="range" id="slider-sfx-vol" min="0" max="100" value="65" style="width: 100%; accent-color: var(--accent);">
       </div>
 
       <div class="option-group" style="margin-bottom: 16px;">
-        <label for="select-theme">Color Theme (Unlock All 28 Achievements for Moving RGB)</label>
+        <div class="module-head" style="margin-bottom: 6px;">
+          <label for="select-theme" style="margin: 0;">Color Theme</label>
+          <span id="theme-unlock-pill" class="tier-badge">8 / 32 Unlocked</span>
+        </div>
         <select id="select-theme" class="theme-select"></select>
+        <p id="theme-unlock-hint" class="subtext" style="margin-top: 6px;">Unlock themes via continents, achievements, and synced Fly Fishing progress.</p>
+      </div>
+
+      <div class="option-group" style="margin-bottom: 16px;">
+        <label for="select-graphics" style="margin-bottom: 6px;">Graphics &amp; Visual Effects</label>
+        <select id="select-graphics" class="theme-select">
+          <option value="full">High (Full Effects)</option>
+          <option value="low">Low (Light Effects)</option>
+          <option value="off">Off (Performance)</option>
+        </select>
       </div>
 
       <div class="module-head" style="margin-bottom: 4px;">

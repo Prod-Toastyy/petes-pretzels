@@ -161,6 +161,22 @@ const CloudSave = {
     }
   },
 
+  async loadFishingSave() {
+    if (!this.ensureReady() || !this.user) return { ok: false, data: null };
+    try {
+      const { data, error } = await this.client
+        .from("fishing_saves")
+        .select("save_data,updated_at")
+        .eq("user_id", this.user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return { ok: true, data: data ? data.save_data : null };
+    } catch (error) {
+      console.warn("Cross-game Fly Fishing save fetch skipped:", error);
+      return { ok: false, data: null };
+    }
+  },
+
   queuePush(snapshotObj) {
     if (!this.user || !snapshotObj) return;
     this._pendingSnapshot = snapshotObj;

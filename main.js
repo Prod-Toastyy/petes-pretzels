@@ -1,4 +1,7 @@
 const THEME_STORAGE_KEY = "petes_pretzels_theme";
+const CROSSGAME_FISHING_THEMES_CACHE_KEY = "petes_pretzels_crossgame_fishing_themes_v1";
+const FISHING_TOTAL_SPECIES = 25;
+const FISHING_TOTAL_ACHIEVEMENTS = 18;
 const COLLAPSED_SECTIONS_KEY = "petes_pretzels_collapsed_sections_v1";
 const AUDIO_PREFS_KEY = "petes_pretzels_audio_v1";
 const SHOOTING_STAR_CHECK_MS = 60 * 1000;
@@ -12,16 +15,17 @@ const FMT2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumF
 const FMT1 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 const MUSIC_TRACKS = [
-  { file: "painted_sky.mp3", label: "Beneath a Painted Sky", unlock: 0 },
-  { file: "luminous_canopy.mp3", label: "Under the Luminous Canopy", unlock: 1 },
-  { file: "patterns_on_the_pane.mp3", label: "Patterns on the Pane", unlock: 2 },
-  { file: "midnight_pines.mp3", label: "Midnight Under the Pines", unlock: 3 },
-  { file: "the_only_creed.mp3", label: "The Only Creed", unlock: 4 },
-  { file: "jazzy.mp3", label: "Jazzy", unlock: 5 },
-  { file: "minecraft.mp3", label: "Minecraft", unlock: 6 },
-  { file: "binaural-deep-space.mp3", label: "Binaural Deep Space", unlock: 7 },
-  { file: "chill.mp3", label: "Chill", unlock: 7 },
-  { file: "vibes.mp3", label: "Vybez", unlock: 7 }
+  { file: "painted_sky.mp3", label: "Beneath a Painted Sky — North America", continent: 0 },
+  { file: "luminous_canopy.mp3", label: "Under the Luminous Canopy — South America", continent: 1 },
+  { file: "patterns_on_the_pane.mp3", label: "Patterns on the Pane — Europe", continent: 2 },
+  { file: "midnight_pines.mp3", label: "Midnight Under the Pines — Africa", continent: 3 },
+  { file: "the_only_creed.mp3", label: "The Only Creed — Asia", continent: 4 },
+  { file: "jazzy.mp3", label: "Jazzy — Oceania", continent: 5 },
+  { file: "minecraft.mp3", label: "Minecraft — Antarctica", continent: 6 },
+  { file: "binaural-deep-space.mp3", label: "Binaural Deep Space" },
+  { file: "chill.mp3", label: "Chill" },
+  { file: "vibes.mp3", label: "Vybez" },
+  { file: "crafting_music.mp3", label: "Crafting Music" }
 ];
 
 const CONTINENT_THEME_MAP = [
@@ -35,21 +39,151 @@ const CONTINENT_THEME_MAP = [
 ];
 
 const THEMES_CATALOG = [
-  { id: "espresso", name: "Warm Espresso (Default)", minContinent: 0, requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "computer-green", name: "Computer Green", minContinent: 0, requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "light-mode", name: "Light Mode", minContinent: 0, requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "terminal", name: "Midnight Terminal", minContinent: 0, requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "copper", name: "Bavarian Copper", minContinent: 0, requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "emerald", name: "Amazon Emerald", minContinent: 1, unlockLabel: "South America", requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "indigo", name: "Royal Lye Indigo", minContinent: 2, unlockLabel: "Europe", requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "sahara", name: "Sahara Gold", minContinent: 3, unlockLabel: "Africa", requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "cyber", name: "Neon Tokyo Cyber", minContinent: 4, unlockLabel: "Asia", requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "coral", name: "Coral Reef Teal", minContinent: 5, unlockLabel: "Oceania", requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "glacial", name: "Glacial Cryo Frost", minContinent: 6, unlockLabel: "Antarctica", requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "gold-solid", name: "Solid Gold UI", minContinent: 7, unlockLabel: "Final World", requiresGoldUi: true, requiresAllAchievements: false, requiresSubHourWin: false },
-  { id: "diamond-sparkly", name: "Diamond Sparkly", minContinent: 0, unlockLabel: "Beat Full Run in < 1h", requiresGoldUi: false, requiresAllAchievements: false, requiresSubHourWin: true },
-  { id: "rgb-rainbow", name: "Moving RGB Rainbow", minContinent: 0, unlockLabel: "All Achievements", requiresGoldUi: false, requiresAllAchievements: true, requiresSubHourWin: false }
+  // Pete's Pretzels Starters (native)
+  { id: "espresso",       name: "Warm Espresso (Default)", group: "pretzels-starter", native: true, minContinent: 0 },
+  { id: "computer-green", name: "Computer Green",          group: "pretzels-starter", native: true, minContinent: 0 },
+  { id: "light-mode",     name: "Light Mode",              group: "pretzels-starter", native: true, minContinent: 0 },
+  { id: "terminal",       name: "Midnight Terminal",       group: "pretzels-starter", native: true, minContinent: 0 },
+  { id: "copper",         name: "Bavarian Copper",         group: "pretzels-starter", native: true, minContinent: 0 },
+
+  // Toastyy Classics (shared starters with animated canvas FX)
+  { id: "amber",    name: "Amber CRT (Stars)",             group: "toastyy-starter", native: false, minContinent: 0 },
+  { id: "phosphor", name: "Phosphor Green (CRT + Stars)",  group: "toastyy-starter", native: false, minContinent: 0 },
+  { id: "cloud",    name: "Cloud Drift (Clouds)",          group: "toastyy-starter", native: false, minContinent: 0 },
+
+  // Pete's Pretzels Continent & Mastery Unlocks (native + ToastyyFX canvas backgrounds)
+  { id: "emerald",         name: "Amazon Emerald",     group: "pretzels-unlock", native: true, minContinent: 1, unlockLabel: "South America" },
+  { id: "indigo",          name: "Royal Lye Indigo",   group: "pretzels-unlock", native: true, minContinent: 2, unlockLabel: "Europe" },
+  { id: "sahara",          name: "Sahara Gold",        group: "pretzels-unlock", native: true, minContinent: 3, unlockLabel: "Africa" },
+  { id: "cyber",           name: "Neon Tokyo Cyber",   group: "pretzels-unlock", native: true, minContinent: 4, unlockLabel: "Asia" },
+  { id: "coral",           name: "Coral Reef Teal",    group: "pretzels-unlock", native: true, minContinent: 5, unlockLabel: "Oceania" },
+  { id: "glacial",         name: "Glacial Cryo Frost", group: "pretzels-unlock", native: true, minContinent: 6, unlockLabel: "Antarctica" },
+  { id: "gold-solid",      name: "Solid Gold UI",      group: "pretzels-unlock", native: true, minContinent: 7, unlockLabel: "Final World", requiresGoldUi: true },
+  { id: "diamond-sparkly", name: "Diamond Sparkly",    group: "pretzels-unlock", native: true, minContinent: 0, unlockLabel: "Beat Full Run in < 1h", requiresSubHourWin: true },
+  { id: "rgb-rainbow",     name: "Moving RGB Rainbow", group: "pretzels-unlock", native: true, minContinent: 0, unlockLabel: "All Achievements", requiresAllAchievements: true },
+
+  // Cross-Game Fly Fishing Waters Unlocks
+  { id: "frost",    name: "Frost Sky (Clouds + Stars)",          group: "fishing-zone", native: false, fishingZone: "lake",  unlockLabel: "Fly Fishing: Misty Lake" },
+  { id: "tide",     name: "Deep Tide (Waves)",                   group: "fishing-zone", native: false, fishingZone: "lake",  unlockLabel: "Fly Fishing: Misty Lake" },
+  { id: "lantern",  name: "Koi Lantern (Floating Lanterns)",     group: "fishing-zone", native: false, fishingZone: "lake",  unlockLabel: "Fly Fishing: Misty Lake" },
+  { id: "velvet",   name: "Velvet Eclipse (Shooting Stars)",     group: "fishing-zone", native: false, fishingZone: "river", unlockLabel: "Fly Fishing: Amber River" },
+  { id: "storm",    name: "Storm Cloud (Waves + Clouds)",        group: "fishing-zone", native: false, fishingZone: "river", unlockLabel: "Fly Fishing: Amber River" },
+  { id: "aurora",   name: "River Aurora (Aurora Ribbons)",       group: "fishing-zone", native: false, fishingZone: "river", unlockLabel: "Fly Fishing: Amber River" },
+  { id: "synth",    name: "Synth Sunset (Meteors + Waves)",      group: "fishing-zone", native: false, fishingZone: "coast", unlockLabel: "Fly Fishing: Sunset Coast" },
+  { id: "biolum",   name: "Bioluminescent Reef (Reef Orbs)",     group: "fishing-zone", native: false, fishingZone: "coast", unlockLabel: "Fly Fishing: Sunset Coast" },
+  { id: "meteors",  name: "Midnight Meteors (Shooting Stars)",   group: "fishing-zone", native: false, fishingZone: "ocean", unlockLabel: "Fly Fishing: Deep Horizon" },
+  { id: "abyss",    name: "Abyss CRT (Waves + Stars)",           group: "fishing-zone", native: false, fishingZone: "ocean", unlockLabel: "Fly Fishing: Deep Horizon" },
+  { id: "volcanic", name: "Abyssal Magma (Rising Embers)",       group: "fishing-zone", native: false, fishingZone: "ocean", unlockLabel: "Fly Fishing: Deep Horizon" },
+
+  // Cross-Game Fly Fishing Trophy Unlocks
+  { id: "firework",  name: "Firework Festival (Bursting Fireworks)", group: "fishing-trophy", native: false, fishingTrophy: "prestige",         unlockLabel: "Fly Fishing: Prestige (1+ Pearl)" },
+  { id: "opal",      name: "Prismatic Opal (Iridescent Shimmer)",    group: "fishing-trophy", native: false, fishingTrophy: "shinies_3",        unlockLabel: "Fly Fishing: Catch 3 Shiny Fish" },
+  { id: "trippy",    name: "Trippy Kaleidoscope (Psychedelic Waves)",group: "fishing-trophy", native: false, fishingTrophy: "book_complete",    unlockLabel: "Fly Fishing: 100% Collection Book" },
+  { id: "starlight", name: "Celestial Tide (Starlight Aurora)",      group: "fishing-trophy", native: false, fishingTrophy: "all_achievements", unlockLabel: "Fly Fishing: All 18 Achievements" }
 ];
+
+let fishingUnlockedThemes = new Set();
+
+function computeFishingUnlockedThemeIds(saveObj) {
+  if (!saveObj || typeof saveObj !== "object") return [];
+  const zones = new Set(["pier"]);
+  for (const arr of [saveObj.unlockedZones, saveObj.discoveredZones]) {
+    if (Array.isArray(arr)) {
+      for (const z of arr) if (typeof z === "string") zones.add(z);
+    }
+  }
+  const owned = Array.isArray(saveObj.ownedItems) ? saveObj.ownedItems : [];
+  if (owned.includes("skiff_2")) zones.add("lake");
+  if (owned.includes("river_cat_3")) { zones.add("lake"); zones.add("river"); }
+  if (owned.includes("coastal_dory_4")) { zones.add("lake"); zones.add("river"); zones.add("coast"); }
+  if (owned.includes("deep_trawler_5")) { zones.add("lake"); zones.add("river"); zones.add("coast"); zones.add("ocean"); }
+
+  const pearls = Number(saveObj.pearls) || 0;
+  let totalShinies = 0;
+  let caughtSpecies = 0;
+  if (saveObj.book && typeof saveObj.book === "object") {
+    for (const entry of Object.values(saveObj.book)) {
+      if (!entry || typeof entry !== "object") continue;
+      if ((Number(entry.caughtCount) || 0) > 0) caughtSpecies += 1;
+      totalShinies += Math.max(0, Number(entry.shinyCount) || 0);
+    }
+  }
+  const achCount = Array.isArray(saveObj.achievements) ? saveObj.achievements.length : 0;
+
+  const unlocked = [];
+  for (const t of THEMES_CATALOG) {
+    if (t.fishingZone && zones.has(t.fishingZone)) {
+      unlocked.push(t.id);
+    } else if (t.fishingTrophy === "prestige" && pearls >= 1) {
+      unlocked.push(t.id);
+    } else if (t.fishingTrophy === "shinies_3" && totalShinies >= 3) {
+      unlocked.push(t.id);
+    } else if (t.fishingTrophy === "book_complete" && caughtSpecies >= FISHING_TOTAL_SPECIES) {
+      unlocked.push(t.id);
+    } else if (t.fishingTrophy === "all_achievements" && achCount >= FISHING_TOTAL_ACHIEVEMENTS) {
+      unlocked.push(t.id);
+    }
+  }
+  return unlocked;
+}
+
+function readLocalFishingUnlockedThemes() {
+  const ids = [];
+  try {
+    const raw = localStorage.getItem("flyfishing_save_v2");
+    if (raw) ids.push(...computeFishingUnlockedThemeIds(JSON.parse(raw)));
+  } catch (_) {}
+  return ids;
+}
+
+function loadCachedFishingCrossGameUnlocks() {
+  const next = new Set(readLocalFishingUnlockedThemes());
+  try {
+    const raw = localStorage.getItem(CROSSGAME_FISHING_THEMES_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.themes)) {
+        for (const id of parsed.themes) if (typeof id === "string") next.add(id);
+      }
+    }
+  } catch (_) {}
+  fishingUnlockedThemes = next;
+}
+
+function clearFishingCrossGameUnlocks() {
+  try { localStorage.removeItem(CROSSGAME_FISHING_THEMES_CACHE_KEY); } catch (_) {}
+  fishingUnlockedThemes = new Set(readLocalFishingUnlockedThemes());
+  applyTheme(getPreferredThemeId(), false);
+  refreshThemeDropdown(true);
+}
+
+async function refreshFishingCrossGameUnlocks() {
+  const next = new Set(readLocalFishingUnlockedThemes());
+  if (typeof CloudSave !== "undefined" && CloudSave.user && typeof CloudSave.loadFishingSave === "function") {
+    const res = await CloudSave.loadFishingSave();
+    if (!res || !res.ok) {
+      refreshThemeDropdown(true);
+      return;
+    }
+    if (res.data) {
+      for (const id of computeFishingUnlockedThemeIds(res.data)) next.add(id);
+    }
+    try {
+      localStorage.setItem(CROSSGAME_FISHING_THEMES_CACHE_KEY, JSON.stringify({
+        userId: CloudSave.user.id,
+        themes: Array.from(next),
+        updatedAt: Date.now()
+      }));
+    } catch (_) {}
+  }
+  const prevKey = Array.from(fishingUnlockedThemes).sort().join(",");
+  const nextKey = Array.from(next).sort().join(",");
+  fishingUnlockedThemes = next;
+  if (nextKey !== prevKey) {
+    applyTheme(getPreferredThemeId(), false);
+  }
+  refreshThemeDropdown(true);
+}
 
 const ALL_THEME_CLASSES = [
   "theme-computer-green",
@@ -138,21 +272,10 @@ const SoundSystem = {
   ctx: null,
   musicTrack: MUSIC_TRACKS[0].file,
   sfxVol: 0.65,
-  autoShiftMusic: true,
-  randomizedContinentMap: null,
 
   getTrackLabel(file) {
     const found = MUSIC_TRACKS.find(t => t.file === file);
     return found ? found.label : file;
-  },
-
-  buildRandomizedContinentMap() {
-    const others = MUSIC_TRACKS.filter(t => t.file !== "painted_sky.mp3").map(t => t.file);
-    for (let i = others.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [others[i], others[j]] = [others[j], others[i]];
-    }
-    this.randomizedContinentMap = ["painted_sky.mp3", ...others];
   },
 
   loadPrefs() {
@@ -163,22 +286,10 @@ const SoundSystem = {
         if (typeof p.musicTrack === "string" && MUSIC_TRACKS.some(t => t.file === p.musicTrack)) {
           this.musicTrack = p.musicTrack;
         }
-        if (typeof p.autoShiftMusic === "boolean") this.autoShiftMusic = p.autoShiftMusic;
         if (Number.isFinite(p.sfxVol)) this.sfxVol = Math.max(0, Math.min(1, p.sfxVol));
-        if (Array.isArray(p.randomizedContinentMap) && p.randomizedContinentMap.length > 0) {
-          const valid = p.randomizedContinentMap.filter(f => MUSIC_TRACKS.some(t => t.file === f));
-          if (valid.length > 0) this.randomizedContinentMap = valid;
-        }
       }
     } catch (e) {
       console.error("Audio pref load error:", e);
-    }
-
-    if (typeof GameState !== "undefined" && typeof GameState.musicAutoShiftOnContinent === "boolean") {
-      this.autoShiftMusic = GameState.musicAutoShiftOnContinent;
-    }
-    if (!this.randomizedContinentMap) {
-      this.buildRandomizedContinentMap();
     }
   },
 
@@ -186,15 +297,12 @@ const SoundSystem = {
     try {
       localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify({
         musicTrack: this.musicTrack,
-        autoShiftMusic: this.autoShiftMusic,
-        sfxVol: this.sfxVol,
-        randomizedContinentMap: this.randomizedContinentMap
+        sfxVol: this.sfxVol
       }));
     } catch (e) {
       console.error("Audio pref save error:", e);
     }
     if (typeof GameState !== "undefined") {
-      GameState.musicAutoShiftOnContinent = this.autoShiftMusic;
       GameState.musicTrack = this.musicTrack;
     }
   },
@@ -266,37 +374,26 @@ const SoundSystem = {
     }
   },
 
-  musicUnlockLevel() {
-    if (typeof GameState === "undefined") return 0;
-    return Math.max(GameState.continentIndex || 0, GameState.highestContinentReached || 0);
-  },
-
-  isTrackUnlocked(t) {
-    return (t.unlock || 0) <= this.musicUnlockLevel();
+  isTrackUnlocked() {
+    return true;
   },
 
   getUnlockedTracks() {
-    return MUSIC_TRACKS.filter(t => this.isTrackUnlocked(t));
+    return MUSIC_TRACKS.slice();
   },
 
   getAmbientDeckTracks() {
-    const unlocked = this.getUnlockedTracks();
-    const list = unlocked.length ? unlocked : [MUSIC_TRACKS[0]];
-    return list.map(t => ({
+    return MUSIC_TRACKS.map(t => ({
       src: `music/${t.file}`,
       label: t.label,
-      zoneId: String(t.unlock || 0)
+      zoneId: Number.isInteger(t.continent) ? String(t.continent) : "bonus"
     }));
   },
 
   trackForContinent(idx) {
     const cIdx = Math.max(0, idx | 0);
-    if (cIdx === 0) return MUSIC_TRACKS[0];
-    const pool = this.randomizedContinentMap && this.randomizedContinentMap.length > 0
-      ? this.randomizedContinentMap
-      : MUSIC_TRACKS.map(t => t.file);
-    const chosenFile = pool[cIdx % pool.length] || "painted_sky.mp3";
-    return MUSIC_TRACKS.find(t => t.file === chosenFile) || MUSIC_TRACKS[0];
+    const signatureTracks = MUSIC_TRACKS.filter(t => Number.isInteger(t.continent));
+    return signatureTracks[cIdx % signatureTracks.length] || MUSIC_TRACKS[0];
   },
 
   syncDeckAmbient(autoplay = false) {
@@ -313,28 +410,22 @@ const SoundSystem = {
   },
 
   syncAfterLoad() {
-    if (typeof GameState !== "undefined" && typeof GameState.musicAutoShiftOnContinent === "boolean") {
-      this.autoShiftMusic = GameState.musicAutoShiftOnContinent;
-    }
-    const cur = MUSIC_TRACKS.find(t => t.file === this.musicTrack);
-    if (this.autoShiftMusic) {
-      this.musicTrack = this.trackForContinent(GameState.continentIndex || 0).file;
-    } else if (!cur || !this.isTrackUnlocked(cur)) {
-      this.musicTrack = MUSIC_TRACKS[0].file;
-    }
+    const savedTrack = (typeof GameState !== "undefined" && typeof GameState.musicTrack === "string")
+      ? GameState.musicTrack
+      : this.musicTrack;
+    const valid = MUSIC_TRACKS.find(t => t.file === savedTrack);
+    this.musicTrack = valid
+      ? valid.file
+      : this.trackForContinent(typeof GameState !== "undefined" ? (GameState.continentIndex || 0) : 0).file;
     this.syncDeckAmbient(false);
     this.refreshControlsUI();
     this.savePrefs();
   },
 
   onContinentChanged() {
-    this.buildRandomizedContinentMap();
-    if (this.autoShiftMusic && typeof GameState !== "undefined") {
-      this.musicTrack = this.trackForContinent(GameState.continentIndex || 0).file;
-      this.syncDeckAmbient(true);
-    } else if (window.ToastyyMusicDeck && typeof window.ToastyyMusicDeck.refreshAmbientBank === "function") {
-      window.ToastyyMusicDeck.refreshAmbientBank(this.getAmbientDeckTracks());
-    }
+    const cIdx = typeof GameState !== "undefined" ? (GameState.continentIndex || 0) : 0;
+    this.musicTrack = this.trackForContinent(cIdx).file;
+    this.syncDeckAmbient(true);
     this.refreshControlsUI();
     this.savePrefs();
   },
@@ -342,9 +433,7 @@ const SoundSystem = {
   refreshControlsUI() {
     const sfxSlider = getEl("slider-sfx-vol");
     const sfxLabel = getEl("sfx-vol-label");
-    const autoShiftChk = getEl("chk-music-autoshift");
 
-    if (autoShiftChk) autoShiftChk.checked = Boolean(this.autoShiftMusic);
     if (sfxSlider) sfxSlider.value = String(Math.round(this.sfxVol * 100));
     if (sfxLabel) sfxLabel.textContent = `${Math.round(this.sfxVol * 100)}%`;
   },
@@ -352,15 +441,6 @@ const SoundSystem = {
   bindUI() {
     this.loadPrefs();
     this.refreshControlsUI();
-
-    const autoShiftChk = getEl("chk-music-autoshift");
-    if (autoShiftChk) {
-      autoShiftChk.checked = this.autoShiftMusic;
-      autoShiftChk.addEventListener("change", (e) => {
-        this.autoShiftMusic = Boolean(e.target.checked);
-        this.savePrefs();
-      });
-    }
 
     const sfxSlider = getEl("slider-sfx-vol");
     if (sfxSlider) {
@@ -695,6 +775,10 @@ function getThemeIdForContinent(contIdx) {
 
 function isThemeUnlocked(themeObj) {
   if (!themeObj || themeObj.id === "espresso") return true;
+  if (themeObj.group === "pretzels-starter" || themeObj.group === "toastyy-starter") return true;
+  if (themeObj.group === "fishing-zone" || themeObj.group === "fishing-trophy") {
+    return fishingUnlockedThemes.has(themeObj.id);
+  }
   if (themeObj.requiresAllAchievements) {
     return hasAllAchievementsUnlocked();
   }
@@ -704,18 +788,24 @@ function isThemeUnlocked(themeObj) {
   const unlockedTier = getUnlockedThemeTier();
   const hasGoldUi = typeof GameState !== "undefined" ? Boolean(GameState.goldUiUnlocked) : false;
   if (themeObj.requiresGoldUi) {
-    return hasGoldUi || unlockedTier >= themeObj.minContinent;
+    return hasGoldUi || unlockedTier >= (themeObj.minContinent || 7);
   }
-  return unlockedTier >= themeObj.minContinent;
+  return unlockedTier >= (themeObj.minContinent || 0);
 }
 
 function getPreferredThemeId() {
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    if (!raw) return "espresso";
-    const found = THEMES_CATALOG.find(t => t.id === raw);
-    if (!found) return "espresso";
-    return found.id;
+    if (raw) {
+      const found = THEMES_CATALOG.find(t => t.id === raw);
+      if (found) return found.id;
+    }
+    if (window.ToastyyFX && typeof window.ToastyyFX.getTheme === "function") {
+      const sharedId = window.ToastyyFX.getTheme();
+      const sharedFound = THEMES_CATALOG.find(t => t.id === sharedId);
+      if (sharedFound && isThemeUnlocked(sharedFound)) return sharedFound.id;
+    }
+    return "espresso";
   } catch (e) {
     return "espresso";
   }
@@ -726,8 +816,9 @@ function refreshThemeDropdown(force = false, activeThemeId = null) {
   if (!select) return;
 
   const currentTheme = activeThemeId || getPreferredThemeId();
+  const signedIn = Boolean(typeof CloudSave !== "undefined" && CloudSave.user);
   const unlockSig = THEMES_CATALOG.map(t => (isThemeUnlocked(t) ? "1" : "0")).join("");
-  const signature = `${currentTheme}|${unlockSig}`;
+  const signature = `${currentTheme}|${signedIn ? "1" : "0"}|${unlockSig}`;
 
   if (!force && signature === lastThemeDropdownSignature && select.options.length === THEMES_CATALOG.length) {
     if (select.value !== currentTheme) {
@@ -739,18 +830,51 @@ function refreshThemeDropdown(force = false, activeThemeId = null) {
   lastThemeDropdownSignature = signature;
   select.innerHTML = "";
 
-  THEMES_CATALOG.forEach(t => {
-    const opt = document.createElement("option");
-    const unlocked = isThemeUnlocked(t);
-    opt.value = t.id;
-    opt.disabled = !unlocked;
-    opt.textContent = unlocked
-      ? t.name
-      : `🔒 ${t.name} (${t.unlockLabel})`;
-    if (t.id === currentTheme) opt.selected = true;
-    select.appendChild(opt);
+  const groups = [
+    { id: "pretzels-starter", label: "Pete's Pretzels Starters" },
+    { id: "toastyy-starter",  label: "Toastyy Classics" },
+    { id: "pretzels-unlock",  label: "Pete's Pretzels Unlocks" },
+    { id: "fishing-zone",     label: signedIn ? "Fly Fishing Waters" : "Fly Fishing Waters (Sign in to sync)" },
+    { id: "fishing-trophy",   label: signedIn ? "Fly Fishing Trophies" : "Fly Fishing Trophies (Sign in to sync)" }
+  ];
+
+  let unlockedCount = 0;
+
+  groups.forEach(grp => {
+    const items = THEMES_CATALOG.filter(t => t.group === grp.id);
+    if (!items.length) return;
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = grp.label;
+    items.forEach(t => {
+      const opt = document.createElement("option");
+      const unlocked = isThemeUnlocked(t);
+      if (unlocked) unlockedCount += 1;
+      opt.value = t.id;
+      opt.disabled = !unlocked;
+      opt.textContent = unlocked
+        ? t.name
+        : `🔒 ${t.name} (${t.unlockLabel})`;
+      if (t.id === currentTheme) opt.selected = true;
+      optgroup.appendChild(opt);
+    });
+    select.appendChild(optgroup);
   });
   select.value = currentTheme;
+
+  const pill = getEl("theme-unlock-pill");
+  if (pill) pill.textContent = `${unlockedCount} / ${THEMES_CATALOG.length} Unlocked`;
+
+  const hint = getEl("theme-unlock-hint");
+  if (hint) {
+    hint.textContent = signedIn
+      ? "Unlock themes via continents, achievements, and your synced Fly Fishing progress."
+      : "Unlock themes via continents & achievements, or sign in above to sync Fly Fishing unlocks.";
+  }
+
+  const gfxSel = getEl("select-graphics");
+  if (gfxSel && window.ToastyyFX && typeof window.ToastyyFX.getFx === "function") {
+    gfxSel.value = window.ToastyyFX.getFx();
+  }
 }
 
 function applyTheme(themeId, persist = true) {
@@ -760,8 +884,27 @@ function applyTheme(themeId, persist = true) {
   document.body.classList.remove(...ALL_THEME_CLASSES);
   document.documentElement.classList.remove(...ALL_THEME_CLASSES);
 
-  if (safeTheme.id !== "espresso") {
-    document.body.classList.add(`theme-${safeTheme.id}`);
+  const hasSharedFx = Boolean(window.ToastyyFX && Array.isArray(window.ToastyyFX.THEMES) &&
+    window.ToastyyFX.THEMES.some(t => t.id === safeTheme.id));
+
+  if (safeTheme.native) {
+    if (window.ToastyyFX && typeof window.ToastyyFX.clearTheme === "function") {
+      window.ToastyyFX.clearTheme();
+    }
+    if (safeTheme.id !== "espresso") {
+      document.body.classList.add(`theme-${safeTheme.id}`);
+    }
+    if (hasSharedFx && window.ToastyyFX && typeof window.ToastyyFX.setBgOnly === "function") {
+      window.ToastyyFX.setBgOnly(safeTheme.id);
+      document.body.classList.add("has-toastyy-fx-bg");
+    } else {
+      document.body.classList.remove("has-toastyy-fx-bg");
+    }
+  } else {
+    document.body.classList.add("has-toastyy-fx-bg");
+    if (window.ToastyyFX && typeof window.ToastyyFX.setTheme === "function") {
+      window.ToastyyFX.setTheme(safeTheme.id, { persist });
+    }
   }
 
   document.documentElement.style.colorScheme = safeTheme.id === "light-mode" ? "light" : "dark";
@@ -773,6 +916,12 @@ function applyTheme(themeId, persist = true) {
       localStorage.setItem(THEME_STORAGE_KEY, safeTheme.id);
     } catch (e) {
       console.error("Failed to save theme:", e);
+    }
+    if (safeTheme.native && hasSharedFx && window.ToastyyFX && typeof window.ToastyyFX.setTheme === "function") {
+      // Also write shared cookie so Fly Fishing & toastyy.art pick up the shared Pretzels unlock theme
+      const dom = /(^|\.)toastyy\.art$/.test(location.hostname) ? ";domain=.toastyy.art" : "";
+      try { localStorage.setItem("toastyy_theme", safeTheme.id); } catch (_) {}
+      document.cookie = `toastyy_theme=${encodeURIComponent(safeTheme.id)};path=/;max-age=31536000;SameSite=Lax${dom}`;
     }
   }
   refreshThemeDropdown(true, safeTheme.id);
@@ -995,6 +1144,8 @@ async function executeFullWipe() {
 async function applyCloudUserSave(user) {
   refreshCloudMenuUI();
   if (typeof CloudSave === "undefined" || !user) return;
+
+  await refreshFishingCrossGameUnlocks();
 
   const cloudSave = await CloudSave.loadFromCloud();
   const cloudTotal = cloudSave ? (Number(cloudSave.lifetimePretzelsAllRuns) || 0) + (Number(cloudSave.pretzels) || 0) : 0;
@@ -3662,6 +3813,14 @@ onClick("btn-lb-gold", () => {
     });
   }
 
+  const gfxSel = getEl("select-graphics");
+  if (gfxSel && window.ToastyyFX && typeof window.ToastyyFX.setFx === "function") {
+    gfxSel.value = window.ToastyyFX.getFx();
+    gfxSel.addEventListener("change", (e) => {
+      window.ToastyyFX.setFx(e.target.value);
+    });
+  }
+
   onClick("btn-cloud-login", async () => {
     const email = (getEl("cloud-email")?.value || "").trim();
     const pass = getEl("cloud-password")?.value || "";
@@ -3713,6 +3872,7 @@ onClick("btn-lb-gold", () => {
   onClick("btn-cloud-logout", async () => {
     const msgEl = getEl("cloud-menu-msg");
     await CloudSave.signOut();
+    clearFishingCrossGameUnlocks();
     refreshCloudMenuUI();
     if (msgEl) msgEl.textContent = "Signed out.";
   });
@@ -3855,8 +4015,9 @@ async function init() {
     getAmbientTracks: () => SoundSystem.getAmbientDeckTracks()
   };
   if (window.ToastyyFX && typeof window.ToastyyFX.init === "function") {
-    window.ToastyyFX.init({ current: "pretzels", manageTheme: false });
+    window.ToastyyFX.init({ current: "pretzels", manageTheme: false, fxCanvas: true, fxZIndex: 0 });
   }
+  loadCachedFishingCrossGameUnlocks();
 
   SoundSystem.bindUI();
   bindControls();
