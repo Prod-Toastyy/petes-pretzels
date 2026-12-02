@@ -1,5 +1,6 @@
 const SUPABASE_URL = "https://eefwqgonvdcvtghnaacr.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVlZndxZ29udmRjdnRnaG5hYWNyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzMTkyNzAsImV4cCI6MjExMDg5NTI3MH0.xgaJykpiB8oeGUi1Gg1Bs_qaIn_zVurfm_Yr5ycjYps";
+const SUPABASE_JS_SRC = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
 const AUTH_STORAGE_KEY = "toastyy_auth_v1";
 const LEGACY_AUTH_KEYS = [
   "petes_pretzels_cloud_auth_v1",
@@ -47,6 +48,50 @@ const CloudSave = {
   _lastPushAt: 0,
   _pendingSnapshot: null,
   _pushTimer: null,
+  _scriptPromise: null,
+
+  loadScript() {
+    if (window.supabase && typeof window.supabase.createClient === "function") {
+      return Promise.resolve(true);
+    }
+    if (this._scriptPromise) return this._scriptPromise;
+    this._scriptPromise = new Promise((resolve) => {
+      const existing = document.querySelector(`script[src*="@supabase/supabase-js"]`);
+      if (existing && !existing.dataset.loadFailed) {
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          resolve(ok && Boolean(window.supabase && typeof window.supabase.createClient === "function"));
+        };
+        existing.addEventListener("load", () => finish(true), { once: true });
+        existing.addEventListener("error", () => {
+          existing.dataset.loadFailed = "1";
+          finish(false);
+        }, { once: true });
+        setTimeout(() => finish(Boolean(window.supabase && typeof window.supabase.createClient === "function")), 3000);
+        return;
+      }
+      const s = document.createElement("script");
+      s.src = SUPABASE_JS_SRC;
+      s.onload = () => resolve(Boolean(window.supabase && typeof window.supabase.createClient === "function"));
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    }).finally(() => {
+      if (!(window.supabase && typeof window.supabase.createClient === "function")) {
+        this._scriptPromise = null;
+      }
+    });
+    return this._scriptPromise;
+  },
+
+  async ensureReadyAsync() {
+    if (this.isConfigured && this.client) return true;
+    if (!(window.supabase && typeof window.supabase.createClient === "function")) {
+      await this.loadScript();
+    }
+    return this.init();
+  },
 
   hasValidCredentials() {
     return Boolean(
@@ -97,10 +142,13 @@ const CloudSave = {
       this.user = session && session.user ? session.user : null;
       if (event === "SIGNED_OUT") {
         this.setStatus("Cloud: Signed Out", "offline");
-      } else if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
+      } else if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
         this.setStatus(this.user ? "Cloud: Synced" : "Cloud: Ready", "online");
       }
       if (typeof refreshCloudMenuUI === "function") refreshCloudMenuUI();
+      if (typeof isLeaderboardVisible === "function" && isLeaderboardVisible() && typeof syncAndFetchLeaderboard === "function") {
+        syncAndFetchLeaderboard(true);
+      }
     });
 
     this.isConfigured = true;
@@ -114,7 +162,7 @@ const CloudSave = {
   },
 
   async getSessionUser() {
-    if (!this.ensureReady()) return null;
+    if (!(await this.ensureReadyAsync())) return null;
     try {
       const { data, error } = await this.client.auth.getSession();
       if (!error && data && data.session) {
@@ -145,7 +193,7 @@ const CloudSave = {
   },
 
   async signUp(email, password) {
-    if (!this.ensureReady()) throw new Error("Cloud save is not configured.");
+    if (!(await this.ensureReadyAsync())) throw new Error("Cloud save is not configured.");
     const { data, error } = await this.client.auth.signUp({ email, password });
     if (error) throw error;
     this.user = data.user || null;
@@ -155,7 +203,7 @@ const CloudSave = {
   },
 
   async signIn(email, password) {
-    if (!this.ensureReady()) throw new Error("Cloud save is not configured.");
+    if (!(await this.ensureReadyAsync())) throw new Error("Cloud save is not configured.");
     const { data, error } = await this.client.auth.signInWithPassword({ email, password });
     if (error) throw error;
     this.user = data.user || null;

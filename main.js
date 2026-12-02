@@ -1100,6 +1100,9 @@ function executePrestigeRun() {
 
   const bonusNote = bonusGold > 0 ? ` (+${bonusGold} newly claimed)` : "";
   logMessage(`PRESTIGE RUN STARTED! Fresh start in North America with ${totalGold.toLocaleString()} Golden Pretzels${bonusNote} (+${totalGold * 25}% cash)!`);
+  if (typeof syncAndFetchLeaderboard === "function") {
+    syncAndFetchLeaderboard(true);
+  }
   requestRender();
 }
 
@@ -1173,6 +1176,12 @@ async function executeFullWipe() {
   if (typeof liveLeaderboardRows !== "undefined") {
     liveLeaderboardRows = [];
   }
+  if (typeof liveLeaderboardRowsByMode !== "undefined") {
+    liveLeaderboardRowsByMode = { pretzels: [], domination: [], gold: [] };
+  }
+  if (typeof lastLeaderboardErrorByMode !== "undefined") {
+    lastLeaderboardErrorByMode = { pretzels: "", domination: "", gold: "" };
+  }
   if (typeof lastLeaderboardSyncByMode !== "undefined") {
     lastLeaderboardSyncByMode = { pretzels: 0, domination: 0, gold: 0 };
   }
@@ -1222,6 +1231,8 @@ async function applyCloudUserSave(user) {
     GameState.applySaveObject(cloudSave);
     sanitizeNumbers();
     updateDemand();
+    hideEl("title-intro-screen");
+    hideEl("setup-modal");
     applyTheme(getPreferredThemeId(), false);
     applySessionUI();
     logMessage(`Cloud save loaded for ${GameState.playerName}.`);
@@ -3760,12 +3771,12 @@ function bindControls() {
   });
 
   onClick("btn-open-achievements", () => {
-    if (typeof AchievementManager !== "undefined") {
-      AchievementManager.renderModal();
-    }
     applyModalSectionCollapseUI("leaderboard", Boolean(readCollapsedSections().modal_leaderboard));
     applyModalSectionCollapseUI("achievements", Boolean(readCollapsedSections().modal_achievements));
     showEl("achievements-modal");
+    if (typeof AchievementManager !== "undefined") {
+      AchievementManager.renderModal({ skipLeaderboardFetch: true });
+    }
     if (typeof syncAndFetchLeaderboard === "function") {
       syncAndFetchLeaderboard(true);
     }
@@ -3951,6 +3962,8 @@ onClick("btn-lb-gold", () => {
     await CloudSave.signOut();
     clearFishingCrossGameUnlocks();
     refreshCloudMenuUI();
+    if (typeof renderLeaderboard === "function") renderLeaderboard();
+    if (typeof syncAndFetchLeaderboard === "function") syncAndFetchLeaderboard(true);
     if (msgEl) msgEl.textContent = "Signed out.";
   });
 
@@ -4121,6 +4134,9 @@ async function init() {
       if (typeof GameState !== "undefined" && GameState.started && typeof GameState.saveOnExit === "function") {
         GameState.saveOnExit();
       }
+      if (typeof flushLeaderboardOnExit === "function") {
+        flushLeaderboardOnExit();
+      }
     } else {
       if (typeof GameState !== "undefined" && GameState.started) {
         GameState.lastTick = Date.now();
@@ -4135,11 +4151,17 @@ async function init() {
     if (typeof GameState !== "undefined" && GameState.started && typeof GameState.saveOnExit === "function") {
       GameState.saveOnExit();
     }
+    if (typeof flushLeaderboardOnExit === "function") {
+      flushLeaderboardOnExit();
+    }
   });
 
   window.addEventListener("beforeunload", () => {
     if (typeof GameState !== "undefined" && GameState.started && typeof GameState.saveOnExit === "function") {
       GameState.saveOnExit();
+    }
+    if (typeof flushLeaderboardOnExit === "function") {
+      flushLeaderboardOnExit();
     }
   });
 
@@ -4180,7 +4202,7 @@ async function init() {
 
   refreshCloudMenuUI();
 
-  if (typeof CloudSave !== "undefined" && CloudSave.init()) {
+  if (typeof CloudSave !== "undefined" && (await CloudSave.ensureReadyAsync())) {
     const existingUser = await CloudSave.getSessionUser();
     if (existingUser) {
       await applyCloudUserSave(existingUser);

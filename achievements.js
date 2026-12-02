@@ -220,8 +220,11 @@ const GLOBE_MAP = [
 let globeSpinOffset = 0;
 let activeLeaderboardMode = "pretzels";
 let liveLeaderboardRows = [];
+let liveLeaderboardRowsByMode = { pretzels: [], domination: [], gold: [] };
+let lastLeaderboardErrorByMode = { pretzels: "", domination: "", gold: "" };
 let leaderboardFetching = false;
 let leaderboardPushing = false;
+let pendingLeaderboardForce = false;
 let lastLeaderboardPushAt = 0;
 let lastLeaderboardPushSig = "";
 let lastLeaderboardSyncByMode = { pretzels: 0, domination: 0, gold: 0 };
@@ -238,8 +241,7 @@ function safeFormatSecs(secs) {
   return `${rem}s`;
 }
 
-function getLeaderboardClient() {
-  if (typeof CloudSave !== "undefined" && CloudSave.client) return CloudSave.client;
+function getAnonLeaderboardClient() {
   if (cachedAnonLeaderboardClient) return cachedAnonLeaderboardClient;
   if (typeof SUPABASE_URL !== "undefined" && typeof SUPABASE_ANON_KEY !== "undefined" && window.supabase?.createClient) {
     cachedAnonLeaderboardClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -247,12 +249,26 @@ function getLeaderboardClient() {
         persistSession: false,
         autoRefreshToken: false,
         detectSessionInUrl: false,
-        storageKey: "petes_pretzels_leaderboard_auth_v1"
+        storageKey: "petes_pretzels_leaderboard_anon_v1"
       }
     });
     return cachedAnonLeaderboardClient;
   }
   return null;
+}
+
+function getLeaderboardClient() {
+  if (typeof CloudSave !== "undefined" && CloudSave.client) return CloudSave.client;
+  return getAnonLeaderboardClient();
+}
+
+async function ensureLeaderboardReady() {
+  if (typeof CloudSave !== "undefined" && typeof CloudSave.ensureReadyAsync === "function") {
+    try { await CloudSave.ensureReadyAsync(); } catch (_) {}
+  } else if (typeof CloudSave !== "undefined" && typeof CloudSave.ensureReady === "function") {
+    try { CloudSave.ensureReady(); } catch (_) {}
+  }
+  return getLeaderboardClient();
 }
 
 function isLeaderboardVisible() {
@@ -279,7 +295,7 @@ function getCurrentShopSnapshot() {
 
   const fastestDomSeconds = (hasCompletedFullRun && (GameState.fastestDominationSeconds || 0) > 0)
     ? Math.floor(GameState.fastestDominationSeconds)
-    : null;
+    : bestWinSeconds;
 
   return {
     shopKey: slug,
@@ -292,36 +308,163 @@ function getCurrentShopSnapshot() {
   };
 }
 
-async function pushLeaderboardRow(shop) {
-  if (typeof CloudSave === "undefined" || !CloudSave.client || !CloudSave.user || !shop) return false;
-  const client = CloudSave.client;
-  const userId = CloudSave.user.id;
+function clampLeaderboardInt(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.floor(n));
+}
 
-  const domSeconds = (shop.completedFullRun && shop.fastestDomSeconds) ? Math.floor(shop.fastestDomSeconds) : null;
-  const payload = {
+function buildLeaderboardPayload(shop) {
+  const rawDom = shop.fastestDomSeconds || shop.bestWinSeconds;
+  const domSeconds = (shop.completedFullRun && rawDom > 0) ? Math.floor(rawDom) : null;
+  return {
     shop_key: shop.shopKey,
     shop_name: String(shop.shopName || "Unnamed Pretzel Shop").slice(0, 28),
-    pretzels_all_runs: Math.max(0, Math.floor(shop.pretzelsAllRuns || 0)),
+    pretzels_all_runs: clampLeaderboardInt(shop.pretzelsAllRuns),
+    lifetime_golden_pretzels: clampLeaderboardInt(shop.lifetimeGold),
     completed_full_run: Boolean(domSeconds && domSeconds > 0),
     best_win_seconds: domSeconds,
     game_version: LEADERBOARD_VERSION,
     updated_at: new Date().toISOString()
   };
+}
 
-  const { data, error } = await client
-    .from("shop_leaderboard")
-    .update(payload)
-    .eq("user_id", userId)
-    .select("user_id");
-  if (error) throw error;
+function isJwtError(error) {
+  if (!error) return false;
+  return error.status === 401 || /jwt|expired|invalid.*token/i.test(error.message || "");
+}
 
-  if (!data || data.length === 0) {
-    const { error: insErr } = await client
+async function pushLeaderboardRow(shop) {
+  if (typeof CloudSave === "undefined" || !CloudSave.client || !CloudSave.user || !shop) return false;
+  const client = CloudSave.client;
+  const userId = CloudSave.user.id;
+  const payload = buildLeaderboardPayload(shop);
+
+  const attemptPush = async () => {
+    const { data, error } = await client
       .from("shop_leaderboard")
-      .insert({ user_id: userId, ...payload });
-    if (insErr && insErr.code !== "23505") throw insErr;
+      .update(payload)
+      .eq("user_id", userId)
+      .select("user_id");
+    if (error) return { error };
+
+    if (!data || data.length === 0) {
+      const { error: insErr } = await client
+        .from("shop_leaderboard")
+        .insert({ user_id: userId, ...payload });
+      if (insErr && insErr.code !== "23505") return { error: insErr };
+    }
+    return { error: null };
+  };
+
+  let { error } = await attemptPush();
+  if (error && isJwtError(error)) {
+    try {
+      const { data: refreshed } = await client.auth.refreshSession();
+      if (refreshed && refreshed.session) {
+        CloudSave.session = refreshed.session;
+        CloudSave.user = refreshed.session.user || CloudSave.user;
+        ({ error } = await attemptPush());
+      }
+    } catch (_) {}
   }
+  if (error) throw error;
   return true;
+}
+
+function flushLeaderboardOnExit() {
+  try {
+    if (typeof CloudSave === "undefined" || !CloudSave.user || !CloudSave.session || !CloudSave.session.access_token) return;
+    if (typeof SUPABASE_URL === "undefined" || typeof SUPABASE_ANON_KEY === "undefined") return;
+    const shop = getCurrentShopSnapshot();
+    if (!shop) return;
+    const body = JSON.stringify(buildLeaderboardPayload(shop));
+    const uid = encodeURIComponent(CloudSave.user.id);
+    fetch(`${SUPABASE_URL}/rest/v1/shop_leaderboard?user_id=eq.${uid}`, {
+      method: "PATCH",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": `Bearer ${CloudSave.session.access_token}`,
+        "Prefer": "return=minimal"
+      },
+      body
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+function runLeaderboardQuery(client, mode) {
+  let q = client
+    .from("shop_leaderboard")
+    .select("user_id, shop_key, shop_name, pretzels_all_runs, lifetime_golden_pretzels, best_win_seconds, completed_full_run");
+  if (mode === "domination") {
+    q = q
+      .eq("completed_full_run", true)
+      .gt("best_win_seconds", 0)
+      .order("best_win_seconds", { ascending: true });
+  } else if (mode === "gold") {
+    q = q
+      .gt("lifetime_golden_pretzels", 0)
+      .order("lifetime_golden_pretzels", { ascending: false })
+      .order("pretzels_all_runs", { ascending: false });
+  } else {
+    q = q.order("pretzels_all_runs", { ascending: false });
+  }
+  return q.limit(LEADERBOARD_MAX_ROWS);
+}
+
+async function fetchLeaderboardRestDirect(mode) {
+  if (typeof SUPABASE_URL === "undefined" || typeof SUPABASE_ANON_KEY === "undefined") {
+    return { data: null, error: { message: "Supabase config missing." } };
+  }
+  const cols = "user_id,shop_key,shop_name,pretzels_all_runs,lifetime_golden_pretzels,best_win_seconds,completed_full_run";
+  let qs;
+  if (mode === "domination") {
+    qs = `select=${cols}&completed_full_run=eq.true&best_win_seconds=gt.0&order=best_win_seconds.asc&limit=${LEADERBOARD_MAX_ROWS}`;
+  } else if (mode === "gold") {
+    qs = `select=${cols}&lifetime_golden_pretzels=gt.0&order=lifetime_golden_pretzels.desc,pretzels_all_runs.desc&limit=${LEADERBOARD_MAX_ROWS}`;
+  } else {
+    qs = `select=${cols}&order=pretzels_all_runs.desc&limit=${LEADERBOARD_MAX_ROWS}`;
+  }
+  const resp = await fetch(`${SUPABASE_URL}/rest/v1/shop_leaderboard?${qs}`, {
+    headers: {
+      "apikey": SUPABASE_ANON_KEY,
+      "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+    }
+  });
+  if (!resp.ok) {
+    let msg = `HTTP ${resp.status}`;
+    try {
+      const errJson = await resp.json();
+      if (errJson && errJson.message) msg = errJson.message;
+    } catch (_) {}
+    return { data: null, error: { message: msg, status: resp.status } };
+  }
+  const data = await resp.json();
+  return { data: Array.isArray(data) ? data : [], error: null };
+}
+
+function mapLeaderboardRows(data, shop) {
+  const currentUserId = (typeof CloudSave !== "undefined" && CloudSave.user) ? CloudSave.user.id : null;
+  return data.map(row => {
+    const isCurrentUser = Boolean(currentUserId && row.user_id === currentUserId);
+    const domSecs = (row.completed_full_run && Number(row.best_win_seconds) > 0)
+      ? Number(row.best_win_seconds)
+      : null;
+    const dbGold = Math.max(0, Math.floor(Number(row.lifetime_golden_pretzels) || 0));
+    return {
+      userId: row.user_id || "",
+      shopKey: row.shop_key || "",
+      shopName: row.shop_name || "Unnamed Pretzel Shop",
+      pretzelsAllRuns: Number(row.pretzels_all_runs) || 0,
+      completedFullRun: Boolean(domSecs),
+      bestWinSeconds: domSecs,
+      fastestDomSeconds: isCurrentUser && shop ? shop.fastestDomSeconds : domSecs,
+      lifetimeGold: isCurrentUser && shop ? shop.lifetimeGold : dbGold,
+      isUser: isCurrentUser
+    };
+  });
 }
 
 async function syncAndFetchLeaderboard(force = false) {
@@ -348,55 +491,86 @@ async function syncAndFetchLeaderboard(force = false) {
     }
   }
 
+  const mode = activeLeaderboardMode;
   const visible = isLeaderboardVisible();
-  const lastFetch = lastLeaderboardSyncByMode[activeLeaderboardMode] || 0;
+  const lastFetch = lastLeaderboardSyncByMode[mode] || 0;
   const fetchDue = force || (visible && Date.now() - lastFetch >= LEADERBOARD_FETCH_INTERVAL_MS);
-  if (!fetchDue || leaderboardFetching) {
+  if (!fetchDue) {
+    if (visible) renderLeaderboard();
+    return;
+  }
+  if (leaderboardFetching) {
+    if (force) pendingLeaderboardForce = true;
     if (visible) renderLeaderboard();
     return;
   }
 
   leaderboardFetching = true;
-  try {
-    const client = getLeaderboardClient();
-    if (client) {
-      const { data, error } = await client
-        .from("shop_leaderboard")
-        .select("user_id, shop_key, shop_name, pretzels_all_runs, best_win_seconds, completed_full_run")
-        .order("pretzels_all_runs", { ascending: false })
-        .limit(LEADERBOARD_MAX_ROWS);
+  if (visible && (!liveLeaderboardRowsByMode[mode] || liveLeaderboardRowsByMode[mode].length === 0)) {
+    renderLeaderboard();
+  }
 
-      if (error) {
-        console.error("Leaderboard fetch error:", error);
-      } else if (Array.isArray(data)) {
-        lastLeaderboardSyncByMode[activeLeaderboardMode] = Date.now();
-        const currentUserId = (typeof CloudSave !== "undefined" && CloudSave.user) ? CloudSave.user.id : null;
-        liveLeaderboardRows = data.map(row => {
-          const isCurrentUser = Boolean(currentUserId && row.user_id === currentUserId);
-          const domSecs = (row.completed_full_run && Number(row.best_win_seconds) > 0)
-            ? Number(row.best_win_seconds)
-            : null;
-          return {
-            userId: row.user_id || "",
-            shopKey: row.shop_key || "",
-            shopName: row.shop_name || "Unnamed Pretzel Shop",
-            pretzelsAllRuns: Number(row.pretzels_all_runs) || 0,
-            completedFullRun: Boolean(domSecs),
-            bestWinSeconds: domSecs,
-            fastestDomSeconds: isCurrentUser && shop ? shop.fastestDomSeconds : domSecs,
-            lifetimeGold: isCurrentUser && shop ? shop.lifetimeGold : 0,
-            isUser: isCurrentUser
-          };
-        });
+  try {
+    const client = await ensureLeaderboardReady();
+    let res = null;
+
+    if (client) {
+      res = await runLeaderboardQuery(client, mode);
+
+      const usedAuthClient = typeof CloudSave !== "undefined" && client === CloudSave.client;
+      if (usedAuthClient && (res.error || (Array.isArray(res.data) && res.data.length === 0))) {
+        if (res.error && isJwtError(res.error)) {
+          client.auth.refreshSession().catch(() => {});
+        }
+        const anonClient = getAnonLeaderboardClient();
+        if (anonClient) {
+          const anonRes = await runLeaderboardQuery(anonClient, mode);
+          if (!anonRes.error && Array.isArray(anonRes.data)) {
+            res = anonRes;
+          }
+        }
+      }
+    }
+
+    if (!res || res.error) {
+      const directRes = await fetchLeaderboardRestDirect(mode);
+      if (!directRes.error && Array.isArray(directRes.data)) {
+        res = directRes;
+      } else if (!res) {
+        res = directRes;
+      }
+    }
+
+    if (res && res.error) {
+      console.error("Leaderboard fetch error:", res.error);
+      lastLeaderboardErrorByMode[mode] = res.error.message || "Could not load leaderboard.";
+    } else if (res && Array.isArray(res.data)) {
+      lastLeaderboardErrorByMode[mode] = "";
+      lastLeaderboardSyncByMode[mode] = Date.now();
+      const mapped = mapLeaderboardRows(res.data, getCurrentShopSnapshot());
+      liveLeaderboardRowsByMode[mode] = mapped;
+      if (mode === activeLeaderboardMode) {
+        liveLeaderboardRows = mapped;
       }
     }
   } catch (err) {
     console.error("Leaderboard fetch error:", err);
+    lastLeaderboardErrorByMode[mode] = (err && err.message) ? err.message : "Network error.";
   } finally {
     leaderboardFetching = false;
     if (isLeaderboardVisible()) renderLeaderboard();
+    if (pendingLeaderboardForce) {
+      pendingLeaderboardForce = false;
+      syncAndFetchLeaderboard(true);
+    }
   }
 }
+
+window.PretzelsLeaderboard = {
+  sync: syncAndFetchLeaderboard,
+  push: pushLeaderboardRow,
+  flushOnExit: flushLeaderboardOnExit
+};
 
 function makeLeaderboardRow(rankText, nameText, statText, isPlayer) {
   const row = document.createElement("div");
@@ -430,9 +604,14 @@ function renderLeaderboard() {
     return `${Math.floor(e.pretzelsAllRuns || 0).toLocaleString()} pretzels`;
   };
 
+  const modeRows = (liveLeaderboardRowsByMode[activeLeaderboardMode] && liveLeaderboardRowsByMode[activeLeaderboardMode].length > 0)
+    ? liveLeaderboardRowsByMode[activeLeaderboardMode]
+    : liveLeaderboardRows;
+
   const byAccount = new Map();
-  for (const row of liveLeaderboardRows) {
-    if (isSignedIn && currentShop && row.isUser) {
+  for (const row of modeRows) {
+    const rowIsUser = Boolean(currentUserId && row.userId === currentUserId) || row.isUser;
+    if (isSignedIn && currentShop && rowIsUser) {
       byAccount.set(currentUserId, {
         ...row,
         shopKey: currentShop.shopKey,
@@ -446,7 +625,7 @@ function renderLeaderboard() {
       });
     } else {
       const k = row.userId || `${row.shopKey}:${row.shopName}`;
-      byAccount.set(k, { ...row });
+      byAccount.set(k, { ...row, isUser: false });
     }
   }
 
@@ -459,21 +638,31 @@ function renderLeaderboard() {
     entries = entries.filter(e => e.completedFullRun && Number(e.fastestDomSeconds) > 0);
     entries.sort((a, b) => Number(a.fastestDomSeconds) - Number(b.fastestDomSeconds));
   } else if (activeLeaderboardMode === "gold") {
-    entries.sort((a, b) => (b.lifetimeGold || 0) - (a.lifetimeGold || 0));
+    entries = entries.filter(e => Number(e.lifetimeGold) > 0);
+    entries.sort((a, b) => (Number(b.lifetimeGold) - Number(a.lifetimeGold)) || (b.pretzelsAllRuns - a.pretzelsAllRuns));
   } else {
     entries.sort((a, b) => b.pretzelsAllRuns - a.pretzelsAllRuns);
   }
 
   const topTen = entries.slice(0, LEADERBOARD_MAX_ROWS);
   const frag = document.createDocumentFragment();
+  const modeErr = lastLeaderboardErrorByMode[activeLeaderboardMode] || "";
 
   if (topTen.length === 0) {
     const emptyRow = document.createElement("div");
     emptyRow.className = "leaderboard-row";
     const msg = document.createElement("span");
-    msg.textContent = activeLeaderboardMode === "domination"
-      ? "No fastest world domination times recorded yet."
-      : "No scores posted yet.";
+    if (leaderboardFetching && !lastLeaderboardSyncByMode[activeLeaderboardMode]) {
+      msg.textContent = "Loading leaderboard…";
+    } else if (modeErr) {
+      msg.textContent = `Couldn't load leaderboard: ${modeErr}`;
+    } else {
+      msg.textContent = activeLeaderboardMode === "domination"
+        ? "No fastest world domination times recorded yet."
+        : activeLeaderboardMode === "gold"
+          ? "No lifetime golden pretzels recorded yet."
+          : "No scores posted yet.";
+    }
     const dash = document.createElement("strong");
     dash.textContent = "—";
     emptyRow.append(msg, dash);
@@ -802,6 +991,7 @@ const AchievementManager = {
   setLeaderboardMode(mode) {
     const valid = ["pretzels", "domination", "gold"];
     activeLeaderboardMode = valid.includes(mode) ? mode : "pretzels";
+    liveLeaderboardRows = liveLeaderboardRowsByMode[activeLeaderboardMode] || [];
     const map = {
       pretzels: "btn-lb-pretzels",
       domination: "btn-lb-domination",
@@ -811,11 +1001,21 @@ const AchievementManager = {
       const btn = document.getElementById(id);
       if (btn) btn.classList.toggle("active", activeLeaderboardMode === k);
     });
+    if (typeof applyModalSectionCollapseUI === "function") {
+      applyModalSectionCollapseUI("leaderboard", false);
+      if (typeof readCollapsedSections === "function" && typeof writeCollapsedSections === "function") {
+        const mapObj = readCollapsedSections();
+        if (mapObj.modal_leaderboard) {
+          mapObj.modal_leaderboard = false;
+          writeCollapsedSections(mapObj);
+        }
+      }
+    }
     renderLeaderboard();
-    syncAndFetchLeaderboard(false);
+    syncAndFetchLeaderboard(!lastLeaderboardSyncByMode[activeLeaderboardMode]);
   },
 
-  renderModal() {
+  renderModal(opts = {}) {
     const listEl = document.getElementById("achievements-grid");
     if (!listEl) return;
 
@@ -837,6 +1037,8 @@ const AchievementManager = {
     try { renderContinentStatusChips(); } catch (e) { console.error(e); }
     try { renderSpinningGlobe(); } catch (e) { console.error(e); }
     try { renderLeaderboard(); } catch (e) { console.error(e); }
-    try { syncAndFetchLeaderboard(false); } catch (e) { console.error(e); }
+    if (!opts.skipLeaderboardFetch && isLeaderboardVisible()) {
+      try { syncAndFetchLeaderboard(false); } catch (e) { console.error(e); }
+    }
   }
 };
