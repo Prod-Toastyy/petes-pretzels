@@ -47,9 +47,9 @@ const THEMES_CATALOG = [
   { id: "copper",         name: "Bavarian Copper",         group: "pretzels-starter", native: true, minContinent: 0 },
 
   // Toastyy Classics (shared starters with animated canvas FX)
-  { id: "amber",    name: "Amber CRT (Stars)",             group: "toastyy-starter", native: false, minContinent: 0 },
-  { id: "phosphor", name: "Phosphor Green (CRT + Stars)",  group: "toastyy-starter", native: false, minContinent: 0 },
-  { id: "cloud",    name: "Cloud Drift (Clouds)",          group: "toastyy-starter", native: false, minContinent: 0 },
+  { id: "amber",    name: "Amber CRT",      group: "toastyy-starter", native: false, minContinent: 0 },
+  { id: "phosphor", name: "Phosphor Green", group: "toastyy-starter", native: false, minContinent: 0 },
+  { id: "cloud",    name: "Cloud Drift",    group: "toastyy-starter", native: false, minContinent: 0 },
 
   // Pete's Pretzels Continent & Mastery Unlocks (native + ToastyyFX canvas backgrounds)
   { id: "emerald",         name: "Amazon Emerald",     group: "pretzels-unlock", native: true, minContinent: 1, unlockLabel: "South America" },
@@ -59,30 +59,30 @@ const THEMES_CATALOG = [
   { id: "coral",           name: "Coral Reef Teal",    group: "pretzels-unlock", native: true, minContinent: 5, unlockLabel: "Oceania" },
   { id: "glacial",         name: "Glacial Cryo Frost", group: "pretzels-unlock", native: true, minContinent: 6, unlockLabel: "Antarctica" },
   { id: "gold-solid",      name: "Solid Gold UI",      group: "pretzels-unlock", native: true, minContinent: 7, unlockLabel: "Final World", requiresGoldUi: true },
-  { id: "diamond-sparkly", name: "Diamond Sparkly",    group: "pretzels-unlock", native: true, minContinent: 0, unlockLabel: "Beat Full Run in < 1h", requiresSubHourWin: true },
+  { id: "diamond-sparkly", name: "Diamond Sparkly",    group: "pretzels-unlock", native: true, minContinent: 0, unlockLabel: "Win < 1h", requiresSubHourWin: true },
   { id: "rgb-rainbow",     name: "Moving RGB Rainbow", group: "pretzels-unlock", native: true, minContinent: 0, unlockLabel: "All Achievements", requiresAllAchievements: true },
 
   // Cross-Game Fly Fishing Waters Unlocks
-  { id: "frost",    name: "Frost Sky (Clouds + Stars)",          group: "fishing-zone", native: false, fishingZone: "lake",  unlockLabel: "Fly Fishing: Misty Lake" },
-  { id: "tide",     name: "Deep Tide (Waves)",                   group: "fishing-zone", native: false, fishingZone: "lake",  unlockLabel: "Fly Fishing: Misty Lake" },
-  { id: "lantern",  name: "Koi Lantern (Floating Lanterns)",     group: "fishing-zone", native: false, fishingZone: "lake",  unlockLabel: "Fly Fishing: Misty Lake" },
-  { id: "velvet",   name: "Velvet Eclipse (Shooting Stars)",     group: "fishing-zone", native: false, fishingZone: "river", unlockLabel: "Fly Fishing: Amber River" },
-  { id: "storm",    name: "Storm Cloud (Waves + Clouds)",        group: "fishing-zone", native: false, fishingZone: "river", unlockLabel: "Fly Fishing: Amber River" },
-  { id: "aurora",   name: "River Aurora (Aurora Ribbons)",       group: "fishing-zone", native: false, fishingZone: "river", unlockLabel: "Fly Fishing: Amber River" },
-  { id: "synth",    name: "Synth Sunset (Meteors + Waves)",      group: "fishing-zone", native: false, fishingZone: "coast", unlockLabel: "Fly Fishing: Sunset Coast" },
-  { id: "biolum",   name: "Bioluminescent Reef (Reef Orbs)",     group: "fishing-zone", native: false, fishingZone: "coast", unlockLabel: "Fly Fishing: Sunset Coast" },
-  { id: "meteors",  name: "Midnight Meteors (Shooting Stars)",   group: "fishing-zone", native: false, fishingZone: "ocean", unlockLabel: "Fly Fishing: Deep Horizon" },
-  { id: "abyss",    name: "Abyss CRT (Waves + Stars)",           group: "fishing-zone", native: false, fishingZone: "ocean", unlockLabel: "Fly Fishing: Deep Horizon" },
-  { id: "volcanic", name: "Abyssal Magma (Rising Embers)",       group: "fishing-zone", native: false, fishingZone: "ocean", unlockLabel: "Fly Fishing: Deep Horizon" },
+  { id: "frost",    name: "Frost Sky",           group: "fishing-zone", native: false, fishingZone: "lake",  unlockLabel: "Misty Lake" },
+  { id: "tide",     name: "Deep Tide",           group: "fishing-zone", native: false, fishingZone: "lake",  unlockLabel: "Misty Lake" },
+  { id: "lantern",  name: "Koi Lantern",         group: "fishing-zone", native: false, fishingZone: "lake",  unlockLabel: "Misty Lake" },
+  { id: "velvet",   name: "Velvet Eclipse",      group: "fishing-zone", native: false, fishingZone: "river", unlockLabel: "Amber River" },
+  { id: "storm",    name: "Storm Cloud",         group: "fishing-zone", native: false, fishingZone: "river", unlockLabel: "Amber River" },
+  { id: "aurora",   name: "River Aurora",        group: "fishing-zone", native: false, fishingZone: "river", unlockLabel: "Amber River" },
+  { id: "synth",    name: "Synth Sunset",        group: "fishing-zone", native: false, fishingZone: "coast", unlockLabel: "Sunset Coast" },
+  { id: "biolum",   name: "Bioluminescent Reef", group: "fishing-zone", native: false, fishingZone: "coast", unlockLabel: "Sunset Coast" },
+  { id: "meteors",  name: "Midnight Meteors",    group: "fishing-zone", native: false, fishingZone: "ocean", unlockLabel: "Deep Horizon" },
+  { id: "abyss",    name: "Abyss CRT",           group: "fishing-zone", native: false, fishingZone: "ocean", unlockLabel: "Deep Horizon" },
+  { id: "volcanic", name: "Abyssal Magma",       group: "fishing-zone", native: false, fishingZone: "ocean", unlockLabel: "Deep Horizon" },
 
   // Cross-Game Fly Fishing Trophy Unlocks
-  { id: "firework",  name: "Firework Festival (Bursting Fireworks)", group: "fishing-trophy", native: false, fishingTrophy: "prestige",         unlockLabel: "Fly Fishing: Prestige (1+ Pearl)" },
-  { id: "opal",      name: "Prismatic Opal (Iridescent Shimmer)",    group: "fishing-trophy", native: false, fishingTrophy: "shinies_3",        unlockLabel: "Fly Fishing: Catch 3 Shiny Fish" },
-  { id: "trippy",    name: "Trippy Kaleidoscope (Psychedelic Waves)",group: "fishing-trophy", native: false, fishingTrophy: "book_complete",    unlockLabel: "Fly Fishing: 100% Collection Book" },
-  { id: "starlight", name: "Celestial Tide (Starlight Aurora)",      group: "fishing-trophy", native: false, fishingTrophy: "all_achievements", unlockLabel: "Fly Fishing: All 18 Achievements" },
+  { id: "firework",  name: "Firework Festival",   group: "fishing-trophy", native: false, fishingTrophy: "prestige",         unlockLabel: "1+ Pearl" },
+  { id: "opal",      name: "Prismatic Opal",      group: "fishing-trophy", native: false, fishingTrophy: "shinies_3",        unlockLabel: "3 Shinies" },
+  { id: "trippy",    name: "Trippy Kaleidoscope", group: "fishing-trophy", native: false, fishingTrophy: "book_complete",    unlockLabel: "100% Book" },
+  { id: "starlight", name: "Celestial Tide",      group: "fishing-trophy", native: false, fishingTrophy: "all_achievements", unlockLabel: "All Achievements" },
 
   // Secret Easter-Egg Unlocks (hidden until unlocked)
-  { id: "northern-lights", name: "Northern Lights (Secret)", group: "secret", native: false, secret: true }
+  { id: "northern-lights", name: "Northern Lights", group: "secret", native: false, secret: true }
 ];
 
 let fishingUnlockedThemes = new Set();
@@ -871,9 +871,9 @@ function refreshThemeDropdown(force = false, activeThemeId = null) {
       if (unlocked) unlockedCount += 1;
       opt.value = t.id;
       opt.disabled = !unlocked;
-      opt.textContent = unlocked
-        ? t.name
-        : `🔒 ${t.name} (${t.unlockLabel})`;
+      opt.textContent = (window.ToastyyFX && typeof window.ToastyyFX.formatThemeLabel === "function")
+        ? window.ToastyyFX.formatThemeLabel(t.id, { name: t.name, unlocked, lockReason: t.unlockLabel })
+        : (unlocked ? t.name : `🔒 ${t.name} (${t.unlockLabel})`);
       if (t.id === currentTheme) opt.selected = true;
       optgroup.appendChild(opt);
     });
@@ -3831,6 +3831,9 @@ onClick("btn-lb-gold", () => {
       applyTheme(e.target.value, true);
       requestRender();
     });
+    if (window.ToastyyFX && typeof window.ToastyyFX.bindWheelCycle === "function") {
+      window.ToastyyFX.bindWheelCycle(themeSel, themeSel);
+    }
   }
 
   const gfxSel = getEl("select-graphics");
