@@ -778,6 +778,9 @@ function getThemeIdForContinent(contIdx) {
 
 function isThemeUnlocked(themeObj) {
   if (!themeObj || themeObj.id === "espresso") return true;
+  if (window.ToastyyFX && typeof window.ToastyyFX.isDevUnlocked === "function" && window.ToastyyFX.isDevUnlocked()) {
+    return true;
+  }
   if (themeObj.secret) {
     return Boolean(window.ToastyyFX && typeof window.ToastyyFX.isUnlocked === "function" && window.ToastyyFX.isUnlocked(themeObj.id));
   }
@@ -3835,6 +3838,13 @@ onClick("btn-lb-gold", () => {
       window.ToastyyFX.bindWheelCycle(themeSel, themeSel);
     }
   }
+  if (window.ToastyyFX && typeof window.ToastyyFX.bindDevTrigger === "function") {
+    window.ToastyyFX.bindDevTrigger(getEl("theme-unlock-pill"));
+  }
+  window.addEventListener("toastyy-dev-unlock", () => {
+    refreshThemeDropdown(true);
+    applyTheme(getPreferredThemeId(), false);
+  });
 
   const gfxSel = getEl("select-graphics");
   if (gfxSel && window.ToastyyFX && typeof window.ToastyyFX.setFx === "function") {
