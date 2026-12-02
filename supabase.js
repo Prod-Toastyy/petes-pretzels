@@ -1,8 +1,42 @@
 const SUPABASE_URL = "https://eefwqgonvdcvtghnaacr.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVlZndxZ29udmRjdnRnaG5hYWNyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzMTkyNzAsImV4cCI6MjExMDg5NTI3MH0.xgaJykpiB8oeGUi1Gg1Bs_qaIn_zVurfm_Yr5ycjYps";
-const AUTH_STORAGE_KEY = "petes_pretzels_cloud_auth_v1";
+const AUTH_STORAGE_KEY = "toastyy_auth_v1";
+const LEGACY_AUTH_KEYS = [
+  "petes_pretzels_cloud_auth_v1",
+  "toastyy_home_auth_v1",
+  "sb-eefwqgonvdcvtghnaacr-auth-token"
+];
 const LEGACY_SESSION_KEY = "petes_pretzels_supabase_session_v1";
 const CLOUD_PUSH_MIN_INTERVAL_MS = 20000;
+
+function migrateSharedPretzelsAuthStorage() {
+  try {
+    const existing = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (existing && existing.length > 20) return;
+    for (const k of LEGACY_AUTH_KEYS) {
+      const v = localStorage.getItem(k);
+      if (v && v.length > 20) {
+        localStorage.setItem(AUTH_STORAGE_KEY, v);
+        break;
+      }
+    }
+  } catch (_) {}
+}
+
+function clearSharedPretzelsAuthStorage() {
+  try {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    for (const k of LEGACY_AUTH_KEYS) localStorage.removeItem(k);
+  } catch (_) {}
+}
+
+function notifyShellAuthChange(reason) {
+  try {
+    if (window.parent && window.parent !== window && window.parent.ToastyyShell && typeof window.parent.ToastyyShell.notifyAuthChange === "function") {
+      window.parent.ToastyyShell.notifyAuthChange(reason);
+    }
+  } catch (_) {}
+}
 
 const CloudSave = {
   client: null,
@@ -47,6 +81,7 @@ const CloudSave = {
     }
 
     try { localStorage.removeItem(LEGACY_SESSION_KEY); } catch (e) { /* ignore */ }
+    migrateSharedPretzelsAuthStorage();
 
     this.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
@@ -115,6 +150,7 @@ const CloudSave = {
     if (error) throw error;
     this.user = data.user || null;
     this.session = data.session || null;
+    notifyShellAuthChange("signed_up");
     return data;
   },
 
@@ -124,6 +160,7 @@ const CloudSave = {
     if (error) throw error;
     this.user = data.user || null;
     this.session = data.session || null;
+    notifyShellAuthChange("signed_in");
     return data;
   },
 
@@ -137,9 +174,11 @@ const CloudSave = {
         console.error("Cloud sign out error:", e);
       }
     }
+    clearSharedPretzelsAuthStorage();
     this.user = null;
     this.session = null;
     this.setStatus("Cloud: Signed Out", "offline");
+    notifyShellAuthChange("signed_out");
   },
 
   async loadFromCloud() {

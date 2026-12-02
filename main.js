@@ -1,4 +1,5 @@
 const THEME_STORAGE_KEY = "petes_pretzels_theme";
+const THEME_TS_STORAGE_KEY = "petes_pretzels_theme_ts_v1";
 const CROSSGAME_FISHING_THEMES_CACHE_KEY = "petes_pretzels_crossgame_fishing_themes_v1";
 const FISHING_TOTAL_SPECIES = 25;
 const FISHING_TOTAL_ACHIEVEMENTS = 18;
@@ -805,15 +806,24 @@ function isThemeUnlocked(themeObj) {
 function getPreferredThemeId() {
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
+    const localTs = Number(localStorage.getItem(THEME_TS_STORAGE_KEY)) || 0;
+    const sharedTs = (window.ToastyyFX && typeof window.ToastyyFX.getThemeTimestamp === "function")
+      ? window.ToastyyFX.getThemeTimestamp()
+      : 0;
+    const sharedId = (window.ToastyyFX && typeof window.ToastyyFX.getTheme === "function")
+      ? window.ToastyyFX.getTheme()
+      : null;
+    const sharedFound = sharedId ? THEMES_CATALOG.find(t => t.id === sharedId) : null;
+
+    // If a shared theme was picked more recently on Home or Fly Fishing, carry it seamlessly into Pete's Pretzels
+    if (sharedFound && isThemeUnlocked(sharedFound) && sharedTs > localTs) {
+      return sharedFound.id;
+    }
     if (raw) {
       const found = THEMES_CATALOG.find(t => t.id === raw);
       if (found) return found.id;
     }
-    if (window.ToastyyFX && typeof window.ToastyyFX.getTheme === "function") {
-      const sharedId = window.ToastyyFX.getTheme();
-      const sharedFound = THEMES_CATALOG.find(t => t.id === sharedId);
-      if (sharedFound && isThemeUnlocked(sharedFound)) return sharedFound.id;
-    }
+    if (sharedFound && isThemeUnlocked(sharedFound)) return sharedFound.id;
     return "espresso";
   } catch (e) {
     return "espresso";
@@ -935,18 +945,52 @@ function applyTheme(themeId, persist = true) {
   document.body.style.color = "";
 
   if (persist) {
+    const nowTs = Date.now();
     try {
       localStorage.setItem(THEME_STORAGE_KEY, safeTheme.id);
+      localStorage.setItem(THEME_TS_STORAGE_KEY, String(nowTs));
     } catch (e) {
       console.error("Failed to save theme:", e);
     }
     if (safeTheme.native && hasSharedFx && window.ToastyyFX && typeof window.ToastyyFX.setTheme === "function") {
       // Also write shared cookie so Fly Fishing & toastyy.art pick up the shared Pretzels unlock theme
       const dom = /(^|\.)toastyy\.art$/.test(location.hostname) ? ";domain=.toastyy.art" : "";
-      try { localStorage.setItem("toastyy_theme", safeTheme.id); } catch (_) {}
+      try {
+        localStorage.setItem("toastyy_theme", safeTheme.id);
+        localStorage.setItem("toastyy_theme_ts_v1", String(nowTs));
+      } catch (_) {}
       document.cookie = `toastyy_theme=${encodeURIComponent(safeTheme.id)};path=/;max-age=31536000;SameSite=Lax${dom}`;
     }
   }
+
+  // Sync theme visuals cleanly to the outer persistent shell's #toastyy-bar
+  try {
+    const shell = window.parent && window.parent !== window && window.parent.ToastyyShell;
+    if (shell && typeof shell.onFrameThemeChange === "function") {
+      if (safeTheme.native) {
+        const cs = getComputedStyle(document.body);
+        const pick = (k) => cs.getPropertyValue(k).trim();
+        shell.onFrameThemeChange(hasSharedFx ? safeTheme.id : null, {
+          persist: Boolean(persist && hasSharedFx),
+          nativeVars: {
+            "--bg-page": pick("--bg-page"),
+            "--hud-bg": pick("--bg-surface"),
+            "--bg-surface": pick("--bg-surface"),
+            "--bg-card": pick("--btn-bg") || pick("--bg-module"),
+            "--bg-card-hover": pick("--btn-hover") || pick("--bg-surface"),
+            "--accent": pick("--accent"),
+            "--accent-strong": pick("--accent-hover") || pick("--accent"),
+            "--accent-ink": pick("--accent-text"),
+            "--text-main": pick("--text-main"),
+            "--text-muted": pick("--text-muted"),
+            "--border-subtle": pick("--border-panel"),
+            "--border-strong": pick("--btn-border") || pick("--border-module")
+          }
+        });
+      }
+    }
+  } catch (_) {}
+
   refreshThemeDropdown(true, safeTheme.id);
 }
 
