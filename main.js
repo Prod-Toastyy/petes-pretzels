@@ -79,7 +79,10 @@ const THEMES_CATALOG = [
   { id: "firework",  name: "Firework Festival (Bursting Fireworks)", group: "fishing-trophy", native: false, fishingTrophy: "prestige",         unlockLabel: "Fly Fishing: Prestige (1+ Pearl)" },
   { id: "opal",      name: "Prismatic Opal (Iridescent Shimmer)",    group: "fishing-trophy", native: false, fishingTrophy: "shinies_3",        unlockLabel: "Fly Fishing: Catch 3 Shiny Fish" },
   { id: "trippy",    name: "Trippy Kaleidoscope (Psychedelic Waves)",group: "fishing-trophy", native: false, fishingTrophy: "book_complete",    unlockLabel: "Fly Fishing: 100% Collection Book" },
-  { id: "starlight", name: "Celestial Tide (Starlight Aurora)",      group: "fishing-trophy", native: false, fishingTrophy: "all_achievements", unlockLabel: "Fly Fishing: All 18 Achievements" }
+  { id: "starlight", name: "Celestial Tide (Starlight Aurora)",      group: "fishing-trophy", native: false, fishingTrophy: "all_achievements", unlockLabel: "Fly Fishing: All 18 Achievements" },
+
+  // Secret Easter-Egg Unlocks (hidden until unlocked)
+  { id: "northern-lights", name: "Northern Lights (Secret)", group: "secret", native: false, secret: true }
 ];
 
 let fishingUnlockedThemes = new Set();
@@ -775,6 +778,9 @@ function getThemeIdForContinent(contIdx) {
 
 function isThemeUnlocked(themeObj) {
   if (!themeObj || themeObj.id === "espresso") return true;
+  if (themeObj.secret) {
+    return Boolean(window.ToastyyFX && typeof window.ToastyyFX.isUnlocked === "function" && window.ToastyyFX.isUnlocked(themeObj.id));
+  }
   if (themeObj.group === "pretzels-starter" || themeObj.group === "toastyy-starter") return true;
   if (themeObj.group === "fishing-zone" || themeObj.group === "fishing-trophy") {
     return fishingUnlockedThemes.has(themeObj.id);
@@ -817,10 +823,11 @@ function refreshThemeDropdown(force = false, activeThemeId = null) {
 
   const currentTheme = activeThemeId || getPreferredThemeId();
   const signedIn = Boolean(typeof CloudSave !== "undefined" && CloudSave.user);
-  const unlockSig = THEMES_CATALOG.map(t => (isThemeUnlocked(t) ? "1" : "0")).join("");
+  const visibleCatalog = THEMES_CATALOG.filter(t => !t.secret || isThemeUnlocked(t));
+  const unlockSig = visibleCatalog.map(t => (isThemeUnlocked(t) ? "1" : "0")).join("");
   const signature = `${currentTheme}|${signedIn ? "1" : "0"}|${unlockSig}`;
 
-  if (!force && signature === lastThemeDropdownSignature && select.options.length === THEMES_CATALOG.length) {
+  if (!force && signature === lastThemeDropdownSignature && select.options.length === visibleCatalog.length) {
     if (select.value !== currentTheme) {
       select.value = currentTheme;
     }
@@ -835,13 +842,14 @@ function refreshThemeDropdown(force = false, activeThemeId = null) {
     { id: "toastyy-starter",  label: "Toastyy Classics" },
     { id: "pretzels-unlock",  label: "Pete's Pretzels Unlocks" },
     { id: "fishing-zone",     label: signedIn ? "Fly Fishing Waters" : "Fly Fishing Waters (Sign in to sync)" },
-    { id: "fishing-trophy",   label: signedIn ? "Fly Fishing Trophies" : "Fly Fishing Trophies (Sign in to sync)" }
+    { id: "fishing-trophy",   label: signedIn ? "Fly Fishing Trophies" : "Fly Fishing Trophies (Sign in to sync)" },
+    { id: "secret",           label: "\u2726 Secret" }
   ];
 
   let unlockedCount = 0;
 
   groups.forEach(grp => {
-    const items = THEMES_CATALOG.filter(t => t.group === grp.id);
+    const items = visibleCatalog.filter(t => t.group === grp.id);
     if (!items.length) return;
     const optgroup = document.createElement("optgroup");
     optgroup.label = grp.label;
@@ -862,7 +870,7 @@ function refreshThemeDropdown(force = false, activeThemeId = null) {
   select.value = currentTheme;
 
   const pill = getEl("theme-unlock-pill");
-  if (pill) pill.textContent = `${unlockedCount} / ${THEMES_CATALOG.length} Unlocked`;
+  if (pill) pill.textContent = `${unlockedCount} / ${visibleCatalog.length} Unlocked`;
 
   const hint = getEl("theme-unlock-hint");
   if (hint) {
