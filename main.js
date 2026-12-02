@@ -817,10 +817,22 @@ function getPreferredThemeId() {
   }
 }
 
+function syncSecretThemeUnlock() {
+  if (!window.ToastyyFX) return;
+  const allNonSecret = THEMES_CATALOG.filter(t => !t.secret);
+  const allEarned = allNonSecret.length > 0 && allNonSecret.every(t => isThemeUnlocked(t));
+  if (allEarned) {
+    if (typeof window.ToastyyFX.unlockTheme === "function") window.ToastyyFX.unlockTheme("northern-lights");
+  } else if (typeof window.ToastyyFX.lockTheme === "function") {
+    window.ToastyyFX.lockTheme("northern-lights");
+  }
+}
+
 function refreshThemeDropdown(force = false, activeThemeId = null) {
   const select = getEl("select-theme");
   if (!select) return;
 
+  syncSecretThemeUnlock();
   const currentTheme = activeThemeId || getPreferredThemeId();
   const signedIn = Boolean(typeof CloudSave !== "undefined" && CloudSave.user);
   const visibleCatalog = THEMES_CATALOG.filter(t => !t.secret || isThemeUnlocked(t));
