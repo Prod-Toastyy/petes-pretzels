@@ -71,7 +71,9 @@ Key facts:
 
 ### Persistence
 - `localStorage`: `petes_pretzels_save_v5`, `petes_pretzels_high_scores_v2`, `petes_pretzels_theme`, `petes_pretzels_collapsed_sections_v1`, `toastyy_music_deck_v2`, `petes_pretzels_cloud_auth_v1`, `petes_pretzels_leaderboard_auth_v1`.
-- **Supabase tables (project `eefwqgonvdcvtghnaacr`):** `player_saves` (`user_id`, `player_name`, `save_data`, `updated_at`); `shop_leaderboard` (`user_id`, `shop_key`, `shop_name`, `pretzels_all_runs`, `completed_full_run`, `best_win_seconds`, `game_version`, `updated_at`). Leaderboard stays shared across versions.
+- **Supabase tables (project `eefwqgonvdcvtghnaacr`):** `profiles` (`user_id`, `username` — unique case-insensitive cross-site handle, see `supabase-migrations/001_unique_usernames.sql`; gracefully degrades if not yet migrated); `player_saves` (`user_id`, `player_name`, `save_data`, `updated_at`); `shop_leaderboard` (`user_id`, `shop_key`, `shop_name`, `pretzels_all_runs`, `completed_full_run`, `best_win_seconds`, `lifetime_golden_pretzels`, `game_version`, `updated_at`). Leaderboard stays shared across versions.
+- **Unique Usernames & Legacy Prompt:** Bakery Options Cloud Save Sync has Log In / Create Account tabs with live username availability checks (email still required), displays `@username` when signed in, and prompts legacy accounts without a `profiles` row (delegating to `ToastyyShell.openUsernamePrompt` inside the `toastyy.art` shell, or using `#username-prompt-modal` standalone).
+- **Shop Leaderboard Header:** Uses a CSS grid header so `#btn-collapse-leaderboard` stays pinned top-right across from the title on both desktop and mobile (category tabs sit cleanly on row 2 on `<= 768px`).
 
 ## 5. Open TODOs touching this repo
 - Universal unlockable themes shared across all 3 sites; port shooting-star / PS3-wave FX.

@@ -239,16 +239,27 @@
         </div>
 
         <div id="cloud-logged-out-controls">
+          <div class="btn-row cloud-auth-tabs" style="margin-bottom: 8px;">
+            <button type="button" id="btn-cloud-tab-login" class="close-small-btn active">Log In</button>
+            <button type="button" id="btn-cloud-tab-signup" class="close-small-btn">Create Account</button>
+          </div>
+          <div id="cloud-username-wrap" class="hidden" style="margin-bottom: 8px;">
+            <input type="text" id="cloud-username" placeholder="Username (unique, 3–20 chars)" autocomplete="username" maxlength="20" style="margin-bottom: 3px; padding: 7px 10px; font-size: 12px;">
+            <div id="cloud-username-status" class="username-status" aria-live="polite"></div>
+          </div>
           <input type="email" id="cloud-email" placeholder="Email" autocomplete="email" style="margin-bottom: 8px; padding: 7px 10px; font-size: 12px;">
           <input type="password" id="cloud-password" placeholder="Password (6+ chars)" autocomplete="current-password" style="margin-bottom: 8px; padding: 7px 10px; font-size: 12px;">
           <div class="btn-row">
             <button type="button" id="btn-cloud-login">Log In</button>
-            <button type="button" id="btn-cloud-signup">Sign Up</button>
+            <button type="button" id="btn-cloud-signup" class="hidden">Create Account</button>
           </div>
         </div>
 
         <div id="cloud-logged-in-controls" class="hidden">
-          <p class="subtext" style="margin-bottom: 6px;">Account: <strong id="cloud-user-email"></strong></p>
+          <p class="subtext" style="margin-bottom: 6px;">
+            Account: <strong id="cloud-user-email"></strong>
+            <button type="button" id="btn-cloud-pick-username" class="close-small-btn hidden" style="margin-left: 6px; padding: 2px 8px; font-size: 11px;">Pick Username</button>
+          </p>
           <div class="btn-row">
             <button type="button" id="btn-cloud-sync-now">Sync Now</button>
             <button type="button" id="btn-cloud-logout">Log Out</button>
@@ -313,6 +324,29 @@
         <button type="button" id="btn-cancel-confirm-modal">Cancel</button>
         <button type="button" id="btn-execute-confirm-modal" class="danger-btn">Confirm</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Legacy Account Username Prompt Modal (used in standalone mode; shell handles it when embedded) -->
+  <div id="username-prompt-modal" class="modal-overlay hidden">
+    <div class="modal-card small-modal">
+      <div class="row-header">
+        <h2>[👤] Choose Your Username</h2>
+        <button type="button" id="btn-close-username-modal" class="close-small-btn">Later</button>
+      </div>
+      <p class="subtext" style="margin-bottom: 10px;">
+        Toastyy accounts now use unique usernames across <strong>toastyy.art</strong>, Pete's Pretzels, and Fly Fishing. Pick yours!
+      </p>
+      <div class="option-group" style="margin-bottom: 10px;">
+        <label for="legacy-username-input">Username (3–20 chars, letters/numbers/_)</label>
+        <input type="text" id="legacy-username-input" placeholder="e.g. PretzelKing" autocomplete="username" maxlength="20" style="padding: 8px 10px; font-size: 13px;">
+        <div id="legacy-username-status" class="username-status" aria-live="polite"></div>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="btn-save-legacy-username">Save Username</button>
+        <button type="button" id="btn-skip-legacy-username" class="close-small-btn">Not Now</button>
+      </div>
+      <p id="legacy-username-msg" class="subtext" style="margin-top: 8px;"></p>
     </div>
   </div>
 

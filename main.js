@@ -2,7 +2,7 @@ const THEME_STORAGE_KEY = "petes_pretzels_theme";
 const THEME_TS_STORAGE_KEY = "petes_pretzels_theme_ts_v1";
 const CROSSGAME_FISHING_THEMES_CACHE_KEY = "petes_pretzels_crossgame_fishing_themes_v1";
 const FISHING_TOTAL_SPECIES = 25;
-const FISHING_TOTAL_ACHIEVEMENTS = 18;
+const FISHING_TOTAL_ACHIEVEMENTS = 20;
 const COLLAPSED_SECTIONS_KEY = "petes_pretzels_collapsed_sections_v1";
 const AUDIO_PREFS_KEY = "petes_pretzels_audio_v1";
 const SHOOTING_STAR_CHECK_MS = 60 * 1000;
@@ -1015,15 +1015,94 @@ function refreshCloudMenuUI() {
   const loggedOutBox = getEl("cloud-logged-out-controls");
   const loggedInBox = getEl("cloud-logged-in-controls");
   const emailEl = getEl("cloud-user-email");
+  const pickBtn = getEl("btn-cloud-pick-username");
 
   if (typeof CloudSave !== "undefined" && CloudSave.user) {
     if (loggedOutBox) loggedOutBox.classList.add("hidden");
     if (loggedInBox) loggedInBox.classList.remove("hidden");
-    if (emailEl) emailEl.textContent = CloudSave.user.email || "Signed In";
+    if (emailEl) {
+      emailEl.textContent = CloudSave.username
+        ? `@${CloudSave.username}`
+        : (CloudSave.user.email || "Signed In");
+      emailEl.title = CloudSave.user.email || "";
+    }
+    if (pickBtn) {
+      const showPick = Boolean(CloudSave.profileLoaded && CloudSave.profilesAvailable && !CloudSave.username);
+      pickBtn.classList.toggle("hidden", !showPick);
+    }
   } else {
     if (loggedOutBox) loggedOutBox.classList.remove("hidden");
     if (loggedInBox) loggedInBox.classList.add("hidden");
+    if (pickBtn) pickBtn.classList.add("hidden");
   }
+}
+
+function maybePromptLegacyUsername(force = false) {
+  if (typeof CloudSave === "undefined" || !CloudSave.user) return;
+  if (!force && (!CloudSave.needsUsername || CloudSave.isUsernamePromptDismissed())) return;
+
+  // Inside persistent toastyy.art shell: let the parent shell show the single unified prompt
+  try {
+    if (window.parent && window.parent !== window && window.parent.ToastyyShell &&
+        typeof window.parent.ToastyyShell.openUsernamePrompt === "function") {
+      if (window.parent.ToastyyShell.openUsernamePrompt({ force })) return;
+    }
+  } catch (_) {}
+
+  const modal = getEl("username-prompt-modal");
+  if (!modal) return;
+  const input = getEl("legacy-username-input");
+  const status = getEl("legacy-username-status");
+  const msg = getEl("legacy-username-msg");
+  if (input) input.value = "";
+  if (status) { status.textContent = ""; status.classList.remove("is-ok", "is-bad"); }
+  if (msg) msg.textContent = "";
+  modal.classList.remove("hidden");
+  setTimeout(() => { try { input && input.focus(); } catch (_) {} }, 40);
+}
+
+function bindLiveUsernameField(inputId, statusId) {
+  const inputEl = getEl(inputId);
+  const statusEl = getEl(statusId);
+  if (!inputEl || !statusEl) return;
+  let timer = null;
+  let seq = 0;
+  inputEl.addEventListener("input", () => {
+    clearTimeout(timer);
+    const raw = inputEl.value.trim();
+    statusEl.classList.remove("is-ok", "is-bad");
+    if (!raw) {
+      statusEl.textContent = "";
+      return;
+    }
+    const v = typeof CloudSave !== "undefined" && CloudSave.validateUsername
+      ? CloudSave.validateUsername(raw)
+      : { ok: true, clean: raw };
+    if (!v.ok) {
+      statusEl.textContent = v.error;
+      statusEl.classList.add("is-bad");
+      return;
+    }
+    statusEl.textContent = "Checking availability…";
+    const mySeq = ++seq;
+    timer = setTimeout(async () => {
+      if (typeof CloudSave === "undefined") return;
+      const res = await CloudSave.checkUsernameAvailable(v.clean);
+      if (mySeq !== seq) return;
+      statusEl.classList.remove("is-ok", "is-bad");
+      if (res.skipped) {
+        statusEl.textContent = "";
+      } else if (res.ok && res.available) {
+        statusEl.textContent = "✓ Available";
+        statusEl.classList.add("is-ok");
+      } else if (res.ok && !res.available) {
+        statusEl.textContent = "✗ Already taken";
+        statusEl.classList.add("is-bad");
+      } else {
+        statusEl.textContent = res.reason || "";
+      }
+    }, 350);
+  });
 }
 
 let pendingConfirmAction = null;
@@ -1220,6 +1299,10 @@ async function executeFullWipe() {
 async function applyCloudUserSave(user) {
   refreshCloudMenuUI();
   if (typeof CloudSave === "undefined" || !user) return;
+
+  await CloudSave.fetchProfile();
+  refreshCloudMenuUI();
+  maybePromptLegacyUsername(false);
 
   await refreshFishingCrossGameUnlocks();
 
@@ -3909,6 +3992,61 @@ onClick("btn-lb-gold", () => {
     });
   }
 
+  function setCloudAuthMode(mode) {
+    const isSignup = mode === "signup";
+    getEl("btn-cloud-tab-login")?.classList.toggle("active", !isSignup);
+    getEl("btn-cloud-tab-signup")?.classList.toggle("active", isSignup);
+    getEl("cloud-username-wrap")?.classList.toggle("hidden", !isSignup);
+    getEl("btn-cloud-login")?.classList.toggle("hidden", isSignup);
+    getEl("btn-cloud-signup")?.classList.toggle("hidden", !isSignup);
+    const passEl = getEl("cloud-password");
+    if (passEl) passEl.autocomplete = isSignup ? "new-password" : "current-password";
+    const msgEl = getEl("cloud-menu-msg");
+    if (msgEl) msgEl.textContent = "";
+  }
+
+  onClick("btn-cloud-tab-login", () => setCloudAuthMode("login"));
+  onClick("btn-cloud-tab-signup", () => {
+    setCloudAuthMode("signup");
+    setTimeout(() => { try { getEl("cloud-username")?.focus(); } catch (_) {} }, 20);
+  });
+
+  bindLiveUsernameField("cloud-username", "cloud-username-status");
+  bindLiveUsernameField("legacy-username-input", "legacy-username-status");
+
+  onClick("btn-cloud-pick-username", () => maybePromptLegacyUsername(true));
+
+  const closeStandaloneUsernameModal = (dismiss = true) => {
+    hideEl("username-prompt-modal");
+    if (dismiss && typeof CloudSave !== "undefined" && CloudSave.needsUsername) {
+      CloudSave.dismissUsernamePrompt();
+    }
+  };
+  onClick("btn-close-username-modal", () => closeStandaloneUsernameModal(true));
+  onClick("btn-skip-legacy-username", () => closeStandaloneUsernameModal(true));
+  onClick("btn-save-legacy-username", async () => {
+    const raw = (getEl("legacy-username-input")?.value || "").trim();
+    const msgEl = getEl("legacy-username-msg");
+    const btn = getEl("btn-save-legacy-username");
+    const v = CloudSave.validateUsername(raw);
+    if (!v.ok) {
+      if (msgEl) msgEl.textContent = v.error;
+      return;
+    }
+    if (btn) btn.disabled = true;
+    if (msgEl) msgEl.textContent = "Saving username…";
+    try {
+      const saved = await CloudSave.claimUsername(v.clean);
+      closeStandaloneUsernameModal(false);
+      refreshCloudMenuUI();
+      logMessage(`Username set to @${saved}!`);
+    } catch (err) {
+      if (msgEl) msgEl.textContent = err && err.message ? err.message : "Could not save username.";
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
   onClick("btn-cloud-login", async () => {
     const email = (getEl("cloud-email")?.value || "").trim();
     const pass = getEl("cloud-password")?.value || "";
@@ -3928,21 +4066,27 @@ onClick("btn-lb-gold", () => {
   });
 
   onClick("btn-cloud-signup", async () => {
+    const username = (getEl("cloud-username")?.value || "").trim();
     const email = (getEl("cloud-email")?.value || "").trim();
     const pass = getEl("cloud-password")?.value || "";
     const msgEl = getEl("cloud-menu-msg");
+    const v = CloudSave.validateUsername(username);
+    if (!v.ok) {
+      if (msgEl) msgEl.textContent = v.error;
+      return;
+    }
     if (!email || pass.length < 6) {
       if (msgEl) msgEl.textContent = "Use a valid email and 6+ character password.";
       return;
     }
-    if (msgEl) msgEl.textContent = "Creating account...";
+    if (msgEl) msgEl.textContent = "Checking username & creating account...";
     try {
-      const data = await CloudSave.signUp(email, pass);
+      const data = await CloudSave.signUp(email, pass, v.clean);
       if (data.session && data.user) {
-        if (msgEl) msgEl.textContent = "Account created & signed in!";
+        if (msgEl) msgEl.textContent = `Account @${v.clean} created & signed in!`;
         await applyCloudUserSave(data.user);
       } else {
-        if (msgEl) msgEl.textContent = "Account created! Check email to confirm if required.";
+        if (msgEl) msgEl.textContent = `Account @${v.clean} created! Check email to confirm if required.`;
       }
     } catch (err) {
       if (msgEl) msgEl.textContent = err.message || "Sign up failed.";
